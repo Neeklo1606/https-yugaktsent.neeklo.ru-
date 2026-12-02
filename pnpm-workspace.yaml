@@ -1,16 +1,50 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+# pnpm ≥ 11: каким пакетам разрешены скрипты установки. Без prisma/bcrypt/esbuild API и сборка
+# не работают; остальным скрипты не нужны (необязательные нативные ускорители, телеметрия).
 allowBuilds:
-  '@nestjs/core': set this to true or false
-  '@prisma/client': set this to true or false
-  '@prisma/engines': set this to true or false
-  '@scarf/scarf': set this to true or false
-  '@swc/core': set this to true or false
-  bcrypt: set this to true or false
-  bufferutil: set this to true or false
-  es5-ext: set this to true or false
-  esbuild: set this to true or false
-  msgpackr-extract: set this to true or false
-  prisma: set this to true or false
-  utf-8-validate: set this to true or false
+  '@nestjs/core': false
+  '@prisma/client': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  '@swc/core': true
+  bcrypt: true
+  bufferutil: false
+  es5-ext: false
+  esbuild: true
+  msgpackr-extract: true
+  prisma: true
+  utf-8-validate: false
+minimumReleaseAgeExclude:
+  - dompurify@3.5.1
+  - electron-to-chromium@1.5.497
+  - node-releases@2.0.67
+
+# Принудительные версии транзитивных зависимостей — закрывают уязвимости (аудит 02.12.2026)
+overrides:
+  'proxy-addr': '^2.0.8'
+  'body-parser@^2': '^2.4.0'
+  'qs': '^6.16.1'
+  'form-data@^4': '^4.0.6'
+  'ip-address': '^10.7.4'
+  'fast-xml-builder': '^1.1.7'
+  'js-yaml@^4': '^4.3.2'
+  'brace-expansion@^1': '^1.1.21'
+  'brace-expansion@^5': '^5.0.12'
+  'cross-spawn@^7': '^7.1.0'
+  'ws@^8': '^8.23.0'
+  'fast-uri@^3': '^3.1.9'
+  'nanoid@^3': '^3.3.18'
+  'postcss@^8': '^8.5.23'
+  'source-map-js': '^1.2.2'
+  'browserslist': '^4.28.7'
+  'effect@^3': '3.22.5'
+  'uuid@^11': '^11.1.1'
+  'postcss-selector-parser@^6': '^6.1.5'
+  'glob@^13': '^13.0.7'
+  'terser@^5': '^5.51.3'
+  '@tootallnate/once@^2': '^2.0.1'
+  '@humanfs/node': '^0.16.8'
+  'baseline-browser-mapping': '^2.11.0'
+  'multer@^2': '^2.5.0'
