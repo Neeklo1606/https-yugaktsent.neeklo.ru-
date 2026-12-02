@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { catalogFiltersFromSearchParams } from '@/redesign/lib/catalog-url-sync';
 import { buildCatalogSeoMeta } from '@/redesign/lib/catalog-seo-meta';
@@ -6,6 +6,7 @@ import { useSiteSettings, setting, settingOptional } from '@/redesign/hooks/useS
 import { siteBrandFromMap } from '@/redesign/hooks/useSiteBrand';
 import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
 import { getExpert } from '@/shared/experts/expert-profile';
+import { isEntitySeoActiveFor } from '@/shared/hooks/useEntitySeoMeta';
 
 const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
@@ -50,6 +51,21 @@ function ensureCanonical(): HTMLLinkElement {
 function stripSiteSuffix(title: string, siteName: string): string {
   const escaped = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return title.replace(new RegExp(`\\s*\\|\\s*${escaped}\\s*$`, 'i'), '').trim();
+}
+
+/**
+ * Страницы сущностей сами ставят заголовок через useEntitySeoMeta (название ЖК, квартира…),
+ * а сервер уже отдаёт правильный <title> в HTML. Общие строки ниже — только запасной вариант
+ * на время загрузки при переходе внутри сайта.
+ */
+export function isEntitySeoRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/complex/') ||
+    pathname.startsWith('/apartment/') ||
+    pathname.startsWith('/listing/') ||
+    /^\/news\/[^/]+/.test(pathname) ||
+    pathname.startsWith('/experts/')
+  );
 }
 
 function resolveRegionName(
@@ -276,8 +292,20 @@ export default function SeoRouteMeta() {
   );
 
   const ogImage = meta.ogImage ?? DEFAULT_OG_IMAGE;
+  /** Адрес первой загрузки: его <title> уже правильный из HTML сервера */
+  const initialPathRef = useRef<string | null>(null);
+  const navigatedRef = useRef(false);
 
   useEffect(() => {
+    if (initialPathRef.current == null) initialPathRef.current = pathname;
+    else if (pathname !== initialPathRef.current) navigatedRef.current = true;
+    if (isEntitySeoRoute(pathname)) {
+      // Страница уже выставила свой заголовок — не затираем его шаблонным
+      if (isEntitySeoActiveFor(pathname)) return;
+      // Первая загрузка: в HTML от сервера уже правильные title/description
+      if (!navigatedRef.current) return;
+    }
+
     // Бренд в хвост добавляем только если его ещё нет в самом заголовке
     const fullTitle = meta.title.toLowerCase().includes(siteName.toLowerCase())
       ? meta.title

@@ -36,6 +36,32 @@ function setCanonical(href: string) {
 
 const ENTITY_JSON_LD_ID = 'lg-entity-seo-jsonld';
 
+function normalizeSeoPath(pathname: string): string {
+  let p = pathname;
+  try {
+    p = decodeURIComponent(pathname);
+  } catch {
+    /* битый %-код — сравниваем как есть */
+  }
+  return p.length > 1 ? p.replace(/\/+$/, '') : p;
+}
+
+/**
+ * Адрес, чьи title/description сейчас выставила страница сущности (ЖК, квартира, новость…).
+ * Общий SeoRouteMeta сверяется с ним и не затирает заголовок страницы шаблонным
+ * «Страница жилого комплекса» / «Карточка квартиры», когда позже догружаются настройки сайта.
+ */
+let entitySeoPath: string | null = null;
+
+export function isEntitySeoActiveFor(pathname: string): boolean {
+  return entitySeoPath != null && entitySeoPath === normalizeSeoPath(pathname);
+}
+
+/** Только для тестов */
+export function __resetEntitySeoOwnerForTests() {
+  entitySeoPath = null;
+}
+
 /**
  * Page-level entity SEO — complex/apartment detail pages (Iter 64).
  * Client-side only; no SSR rewrite.
@@ -53,6 +79,8 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
     const canonical = `${SITE_URL}${input.pathname}`;
     const image = input.imageUrl?.trim() || `${SITE_URL}/og-default.jpg`;
 
+    const ownPath = normalizeSeoPath(input.pathname);
+    entitySeoPath = ownPath;
     document.title = fullTitle;
     setMeta('description', description);
     setMeta('robots', 'index, follow');
@@ -79,6 +107,7 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
     }
 
     return () => {
+      if (entitySeoPath === ownPath) entitySeoPath = null;
       document.getElementById(ENTITY_JSON_LD_ID)?.remove();
     };
   }, [input?.title, input?.description, input?.pathname, input?.imageUrl, input?.jsonLd, shortName]);

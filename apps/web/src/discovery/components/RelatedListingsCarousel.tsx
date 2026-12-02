@@ -13,10 +13,13 @@ type RecommendationRow = ApiListingCardRow & {
 
 type Props = {
   title?: string;
-  fetchUrl: string;
+  /** Один GET-запрос; либо свой queryFn (например, несколько запросов с отбором на клиенте) */
+  fetchUrl?: string;
+  queryFn?: () => Promise<{ data: RecommendationRow[] }>;
   queryKey: readonly unknown[];
   className?: string;
   excludeId?: number;
+  enabled?: boolean;
 };
 
 function SkeletonCard() {
@@ -34,15 +37,18 @@ function SkeletonCard() {
 export default function RelatedListingsCarousel({
   title = 'Похожие объекты',
   fetchUrl,
+  queryFn,
   queryKey,
   className,
   excludeId,
+  enabled = true,
 }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
   const query = useQuery({
     queryKey,
-    queryFn: () => apiGet<{ data: RecommendationRow[] }>(fetchUrl),
+    queryFn: queryFn ?? (() => apiGet<{ data: RecommendationRow[] }>(fetchUrl ?? '')),
+    enabled: enabled && Boolean(queryFn || fetchUrl),
     staleTime: 60_000,
   });
 

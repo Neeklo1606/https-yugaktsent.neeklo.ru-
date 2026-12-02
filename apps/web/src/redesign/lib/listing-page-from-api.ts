@@ -20,6 +20,9 @@ export type ApiListingDetail = ApiListingRow & {
   building: null | { id: number; name: string | null };
   builder: null | { name: string };
   district: null | { name: string };
+  /** Когда листинг последний раз обновлялся (цена/статус из фида застройщика) */
+  updatedAt?: string | null;
+  region?: null | { name?: string | null };
 };
 
 function num(v: unknown): number {

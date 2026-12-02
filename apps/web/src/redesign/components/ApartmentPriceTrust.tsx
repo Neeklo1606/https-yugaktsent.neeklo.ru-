@@ -18,6 +18,7 @@ import {
 } from '@/redesign/lib/mortgage-estimate';
 import { cn } from '@/lib/utils';
 import ObjectPageActionBar from '@/redesign/components/ObjectPageActionBar';
+import { formatUpdatedAt } from '@/redesign/lib/apartment-page-facts';
 
 const STATUS_LABEL = {
   available: 'Свободна',
@@ -49,6 +50,14 @@ type Props = {
   /** Кнопки «Записаться» / «Позвонить» — внизу карточки */
   cta?: ReactNode;
   className?: string;
+  /** Подзаголовок под H1: «№196 · Литер 16.1 · секция 3 · 12 этаж из 12 · сдача 2 кв. 2027» */
+  subtitle?: string | null;
+  /** Настоящая кухня из источника (null — не показывать; undefined — как раньше, из apartment) */
+  kitchenArea?: number | null;
+  /** Отделка как у застройщика («Предчистовая») */
+  finishingName?: string | null;
+  /** Когда цена и статус последний раз обновлялись из данных застройщика (updatedAt листинга) */
+  updatedAt?: string | null;
 };
 
 const realValue = (v?: string | null) => (v && v.trim() && v.trim() !== '—' ? v.trim() : '');
@@ -68,7 +77,14 @@ const ApartmentPriceTrust = ({
   actions,
   cta,
   className,
+  subtitle,
+  kitchenArea,
+  finishingName,
+  updatedAt,
 }: Props) => {
+  const updatedLabel = formatUpdatedAt(updatedAt);
+  const kitchen = kitchenArea !== undefined ? kitchenArea : apartment.kitchenArea > 0 ? apartment.kitchenArea : null;
+  const finishing = realValue(finishingName) || realValue(apartment.finishing);
   const priceDisplay = formatDisplayPrice(apartment.price);
   const priceHidden = isPriceHidden(apartment.price);
   const ppmDisplay = formatPricePerMeterSafe(apartment.price, apartment.area);
@@ -83,8 +99,8 @@ const ApartmentPriceTrust = ({
     apartment.floor > 0
       ? { label: 'Этаж', value: apartment.totalFloors > apartment.floor ? `${apartment.floor} из ${apartment.totalFloors}` : String(apartment.floor) }
       : null,
-    apartment.kitchenArea > 0 ? { label: 'Кухня', value: formatArea(apartment.kitchenArea) } : null,
-    realValue(apartment.finishing) ? { label: 'Отделка', value: apartment.finishing } : null,
+    kitchen ? { label: 'Кухня', value: formatArea(kitchen) } : null,
+    finishing ? { label: 'Отделка', value: finishing } : null,
   ].filter((f): f is { label: string; value: string } => f != null);
 
   return (
@@ -111,11 +127,13 @@ const ApartmentPriceTrust = ({
           <h1 className="text-[24px] font-bold leading-tight tracking-tight sm:text-[28px]">
             {roomLabel}, {formatArea(apartment.area)}
           </h1>
+          {subtitle ? <p className="mt-1 text-[14px] text-muted-foreground">{subtitle}</p> : null}
           <p className="mt-1.5 text-[14px] text-muted-foreground">
             <Link to={`/complex/${complexSlug}`} className="font-medium text-foreground transition-colors hover:text-primary">
               ЖК «{complexName}»
             </Link>
-            {realValue(buildingName) ? ` · ${buildingName}` : ''}
+            {/* Корпус и секция уже в подзаголовке — не повторяем */}
+            {realValue(buildingName) && !subtitle ? ` · ${buildingName}` : ''}
             {' · '}
             <Link to={`/complex/${complexSlug}?apt=${encodeURIComponent(apartment.id)}#chessboard`} className="font-medium text-primary hover:underline">
               в шахматке
@@ -142,14 +160,20 @@ const ApartmentPriceTrust = ({
           {priceDisplay}
         </p>
         <p className={cn('mt-1.5 text-[14px]', ppmHidden ? PRICE_ON_REQUEST_CLASS : 'text-muted-foreground')}>{ppmDisplay}</p>
+        {updatedLabel ? (
+          <p className="mt-2 text-[12px] text-muted-foreground">
+            Цена и статус по данным застройщика, обновлено {updatedLabel}
+          </p>
+        ) : null}
       </div>
 
       {facts.length > 0 ? (
-        <dl className="mt-4 grid grid-cols-3 gap-2">
+        // Плашки по ширине содержимого и с переносом строки: «Предчистовая» не обрезается на 375 px
+        <dl className="mt-4 flex flex-wrap gap-2">
           {facts.map((f) => (
-            <div key={f.label} className="min-w-0 rounded-xl bg-muted/50 px-3 py-2">
+            <div key={f.label} className="min-w-[84px] flex-[1_1_auto] rounded-xl bg-muted/50 px-3 py-2">
               <dt className="text-[12px] text-muted-foreground">{f.label}</dt>
-              <dd className="truncate text-[14px] font-semibold first-letter:uppercase" title={f.value}>{f.value}</dd>
+              <dd className="whitespace-nowrap text-[14px] font-semibold first-letter:uppercase">{f.value}</dd>
             </div>
           ))}
         </dl>

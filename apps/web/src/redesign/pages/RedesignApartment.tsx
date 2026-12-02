@@ -21,9 +21,19 @@ import ApartmentMediaGallery from '@/redesign/components/ApartmentMediaGallery';
 import ApartmentPriceTrust from '@/redesign/components/ApartmentPriceTrust';
 import ApartmentCharacteristics from '@/redesign/components/ApartmentCharacteristics';
 import ComplexAnchorNav, { type ComplexSection } from '@/redesign/components/ComplexAnchorNav';
-import ListingCard from '@/redesign/components/ListingCard';
-import { apiGet } from '@/lib/api';
-import { mapListingRowToApartment, type ApiListingRow } from '@/redesign/lib/blocks-from-api';
+import ApartmentSameLayout from '@/redesign/components/ApartmentSameLayout';
+import type { ApiListingCardRow } from '@/redesign/components/ListingCard';
+import { apiGet, apiGetOrNull } from '@/lib/api';
+import {
+  buildApartmentFacts,
+  buildApartmentSubtitle,
+  pickPriceNeighbors,
+  pickSameLayoutPeers,
+  priceNeighborWindow,
+  resolveBuildingDeadline,
+  type BlockBuildingRef,
+  type LayoutPeerRow,
+} from '@/redesign/lib/apartment-page-facts';
 import { mapListingDetailToApartmentPage, type ApiListingDetail } from '@/redesign/lib/listing-page-from-api';
 import { formatDisplayPrice } from '@/redesign/lib/display-price';
 import { cn } from '@/lib/utils';
@@ -56,6 +66,11 @@ function parseNumericListingId(id: string | undefined): number | null {
 declare global {
   interface Window { ymaps: any; }
 }
+
+type PriceNeighborApiRow = ApiListingCardRow & { blockId?: number | null };
+
+/** Сколько строк просим у API на каждую сторону от цены: хватает на 8 карточек из разных ЖК */
+const PRICE_NEIGHBOR_PAGE = 100;
 
 function isValidImageSrc(src?: string | null): src is string {
   return Boolean(src && !src.endsWith('/placeholder.svg'));
@@ -103,28 +118,104 @@ const RedesignApartment = () => {
 
   const blockId = listingQuery.data?.blockId ?? listingQuery.data?.block?.id ?? null;
 
-  const similarApiQuery = useQuery({
-    queryKey: ['listings', 'similar-apartments', blockId, listingId, apiPage?.apartment.rooms],
+  const complexSlug = listingQuery.data?.block?.slug ?? null;
+  const rawApartment = listingQuery.data?.apartment ?? null;
+  const aptRooms = apiPage?.apartment.rooms;
+  const aptArea = apiPage?.apartment.area ?? 0;
+  const aptPrice = apiPage?.apartment.price ?? 0;
+
+  /** Корпуса ЖК со сроками сдачи (тот же ключ кэша, что и на странице ЖК) */
+  const blockQuery = useQuery({
+    queryKey: ['block', 'slug', complexSlug],
     queryFn: () =>
-      apiGet<{ data: ApiListingRow[] }>(
-        // Фильтр по комнатности на сервере: раньше брали первые 40 квартир ЖК и среди них часто не было той же комнатности
-        `/listings?block_id=${blockId}&kind=APARTMENT&status=ACTIVE&per_page=12&sort=price_asc&rooms=${apiPage?.apartment.rooms ?? ''}`,
-      ),
-    enabled: Boolean(apiPage && blockId != null && listingId != null),
-    // Строки API как есть: «Похожие» рисуются той же карточкой ListingCard, что и «Похожие по цене»
-    select: (res) => {
-      if (blockId == null || listingId == null) return [];
-      const rooms = apiPage?.apartment.rooms;
-      if (rooms === undefined) return [];
-      return res.data
-        .filter((l) => l.id !== listingId)
-        .filter((l) => {
-          const a = mapListingRowToApartment(l, String(blockId), String(l.buildingId ?? `${blockId}-main`));
-          return a != null && a.rooms === rooms && a.status === 'available';
-        })
-        .slice(0, 4);
-    },
+      apiGetOrNull<{ buildings?: BlockBuildingRef[] }>(`/blocks/${encodeURIComponent(complexSlug || '')}`),
+    enabled: Boolean(complexSlug),
+    staleTime: 600_000,
   });
+  const blockBuildings = (blockQuery.data as { buildings?: BlockBuildingRef[] } | null | undefined)?.buildings ?? null;
+
+  /** Факты квартиры только из настоящих полей источника: корпус/секция, срок, кухня, отделка */
+  const facts = useMemo(() => {
+    if (!rawApartment) return null;
+    const deadline = resolveBuildingDeadline({
+      apartmentDeadline: rawApartment.buildingDeadline ?? null,
+      buildingId: listingQuery.data?.buildingId ?? null,
+      buildingName: listingQuery.data?.building?.name ?? rawApartment.buildingName ?? null,
+      buildings: blockBuildings,
+    });
+    return buildApartmentFacts({
+      apartment: rawApartment,
+      buildingName: listingQuery.data?.building?.name ?? null,
+      deadline,
+    });
+  }, [rawApartment, blockBuildings, listingQuery.data?.buildingId, listingQuery.data?.building?.name]);
+
+  /**
+   * «Та же планировка на других этажах»: API уже отбирает по ЖК, комнатности и площади,
+   * поэтому грузим только квартиры этого ЖК с той же комнатностью и площадью ±0,5 м².
+   */
+  const sameLayoutQuery = useQuery({
+    queryKey: ['listings', 'same-layout', blockId, aptRooms, aptArea],
+    queryFn: async () => {
+      type Page = { data: LayoutPeerRow[]; meta?: { total_pages?: number } };
+      const url =
+        `/listings?block_id=${blockId}&kind=APARTMENT&status=ACTIVE&rooms=${aptRooms}` +
+        `&area_total_min=${Math.max(0, aptArea - 0.5).toFixed(2)}&area_total_max=${(aptArea + 0.5).toFixed(2)}` +
+        `&per_page=100&sort=floor_asc`;
+      const first = await apiGet<Page>(url);
+      // В больших ЖК подходящих по площади бывает чуть больше сотни — берём не больше двух страниц
+      if ((first.meta?.total_pages ?? 1) < 2) return first;
+      const second = await apiGet<Page>(`${url}&page=2`);
+      return { data: [...(first.data ?? []), ...(second.data ?? [])] };
+    },
+    enabled: Boolean(apiPage && blockId != null && listingId != null && aptRooms != null && aptArea > 0),
+    staleTime: 60_000,
+  });
+
+  const sameLayoutPeers = useMemo(() => {
+    if (!apiPage || listingId == null || !sameLayoutQuery.data) return [];
+    return pickSameLayoutPeers({
+      currentId: listingId,
+      area: apiPage.apartment.area,
+      planUrl: rawApartment?.planUrl ?? null,
+      price: apiPage.apartment.price > 0 ? apiPage.apartment.price : null,
+      rows: sameLayoutQuery.data.data,
+      buildings: blockBuildings,
+      korpus: facts?.korpus ?? null,
+    });
+  }, [apiPage, listingId, sameLayoutQuery.data, rawApartment?.planUrl, blockBuildings, facts?.korpus]);
+
+  /**
+   * «Похожие по цене» в других ЖК: та же комнатность, цена ±20 %, площадь ±15 %.
+   * Два запроса — ближайшие дешевле и ближайшие дороже, — затем отбор на клиенте
+   * (без текущего ЖК, без дублей ЖК + комнатность + площадь).
+   */
+  const regionIdOfListing = (listingQuery.data as { regionId?: number | null } | undefined)?.regionId ?? null;
+  const priceNeighborsFn = useCallback(async () => {
+    if (listingId == null || aptRooms == null || aptPrice <= 0 || aptArea <= 0) return { data: [] };
+    const w = priceNeighborWindow(aptPrice, aptArea);
+    const base =
+      `/listings?kind=APARTMENT&status=ACTIVE&rooms=${aptRooms}` +
+      (regionIdOfListing != null ? `&region_id=${regionIdOfListing}` : '') +
+      `&area_total_min=${w.areaMin}&area_total_max=${w.areaMax}&per_page=${PRICE_NEIGHBOR_PAGE}`;
+    const [cheaper, pricier] = await Promise.all([
+      apiGet<{ data: PriceNeighborApiRow[] }>(`${base}&price_min=${w.priceMin}&price_max=${Math.round(aptPrice)}&sort=price_desc`),
+      apiGet<{ data: PriceNeighborApiRow[] }>(`${base}&price_min=${Math.round(aptPrice)}&price_max=${w.priceMax}&sort=price_asc`),
+    ]);
+    return {
+      data: pickPriceNeighbors({
+        rows: [...(cheaper.data ?? []), ...(pricier.data ?? [])],
+        currentId: listingId,
+        currentBlockId: blockId,
+        rooms: aptRooms,
+        price: aptPrice,
+        area: aptArea,
+        limit: 8,
+        // В Анапе в окне цены обычно 3–5 других ЖК: до 4 разных планировок от каждого
+        perBlock: 4,
+      }),
+    };
+  }, [listingId, aptRooms, aptPrice, aptArea, regionIdOfListing, blockId]);
 
   const apt = mockResult?.apartment ?? apiPage?.apartment;
   const complex = mockResult?.complex ?? apiPage?.complex;
@@ -171,8 +262,6 @@ const RedesignApartment = () => {
   }, [apt, complex, listingId, listingQuery.data, location.pathname, mediaImages, shortName]);
   useEntitySeoMeta(entitySeo);
 
-  const similarApts = similarApiQuery.data ?? [];
-
   const loading = listingId != null && listingQuery.isPending;
   const apiFailed = listingId != null && (listingQuery.isError || (listingQuery.isFetched && !apiPage));
   useNoIndex(apiFailed);
@@ -187,10 +276,10 @@ const RedesignApartment = () => {
       { id: 'characteristics', label: 'Характеристики' },
       { id: 'description', label: 'Описание' },
     ];
-    if (similarApts.length > 0) s.push({ id: 'similar', label: 'Похожие' });
+    if (sameLayoutPeers.length > 0) s.push({ id: 'same-layout', label: 'Та же планировка' });
     s.push({ id: 'lead', label: 'Заявка' });
     return s;
-  }, [apt, similarApts.length]);
+  }, [apt, sameLayoutPeers.length]);
 
   const initMap = useCallback(() => {
     if (!ymapsReady || !complex || mapInstanceRef.current || !mapRef.current || !window.ymaps) return;
@@ -323,6 +412,10 @@ const RedesignApartment = () => {
   /** Заголовок объекта: у апарт-отеля — «Апартаменты, 41,4 м²»; комнатность остаётся в характеристиках */
   const titleLabel = isAparthotel ? 'Апартаменты' : roomLabel;
   const unitsWord = isAparthotel ? 'апартаменты' : 'квартиры';
+  /** «№196 · Литер 16.1 · секция 3 · 12 этаж из 12 · сдача 2 кв. 2027» — только из имеющихся данных */
+  const subtitle = facts ? buildApartmentSubtitle(facts) : '';
+  const kitchenReal = facts ? facts.kitchenArea : apt.kitchenArea > 0 ? apt.kitchenArea : null;
+  const finishingReal = facts?.finishingName ?? apt.finishing;
   /** Без настоящих координат ЖК карту рисовать нечем — прячем и кнопку, и саму карту */
   const hasCoords = complex.hasCoords === true;
   const hasAddress = Boolean(complex.address?.trim() && complex.address !== '—');
@@ -424,7 +517,11 @@ const RedesignApartment = () => {
             buildingName={building.name}
             address={complex.address}
             roomLabel={titleLabel}
-            deadline={building.deadline}
+            deadline={facts?.deadline ?? building.deadline}
+            subtitle={subtitle}
+            kitchenArea={facts ? facts.kitchenArea : undefined}
+            finishingName={facts?.finishingName ?? null}
+            updatedAt={listingQuery.data?.updatedAt ?? null}
             actions={[
               {
                 key: 'fav',
@@ -481,6 +578,7 @@ const RedesignApartment = () => {
               building={building}
               complex={complex}
               roomLabel={roomLabel}
+              facts={facts}
             />
           </Reveal>
 
@@ -492,8 +590,12 @@ const RedesignApartment = () => {
                 <p className="text-[15px] leading-relaxed text-muted-foreground">
                   {/* Этаж — в фактах карточки цены, в описании не повторяем */}
                   {titleLabel} площадью {formatArea(apt.area)} в ЖК «{complex.name}».
-                  {apt.finishing === 'без отделки' ? ' Без отделки.' : apt.finishing ? ` Отделка: ${apt.finishing}.` : ''}
-                  {apt.kitchenArea > 0 ? ` Кухня ${formatArea(apt.kitchenArea)}.` : ''}
+                  {finishingReal?.toLowerCase() === 'без отделки'
+                    ? ' Без отделки.'
+                    : finishingReal
+                      ? ` Отделка: ${finishingReal.toLowerCase()}.`
+                      : ''}
+                  {kitchenReal ? ` Кухня ${formatArea(kitchenReal)}.` : ''}
                 </p>
                 {complex.description?.trim() && complex.description !== `Жилой комплекс «${complex.name}».` ? (
                   <p className="mt-4 border-t border-border pt-4 text-[15px] leading-relaxed text-muted-foreground">
@@ -529,23 +631,15 @@ const RedesignApartment = () => {
             </div>
           </Reveal>
 
-          {similarApts.length > 0 ? (
-            <Reveal as="section" id="similar" className="scroll-mt-36">
-              {sectionHeading(`Похожие ${unitsWord} в ЖК «${complex.name}»`)}
-              {/* Телефон: лента со свайпом (две карточки в кадре); с планшета — ровная сетка */}
-              <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 scrollbar-hide sm:mx-0 sm:scroll-px-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&>*]:w-[260px] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto">
-                {similarApts.map((l) => (
-                  <ListingCard key={l.id} listing={{ ...l, kind: l.kind ?? 'APARTMENT' }} variant="grid" />
-                ))}
-              </div>
-            </Reveal>
-          ) : null}
+          {/* Вместо одинаковых карточек «Похожие в ЖК» — строки с той же планировкой на других этажах */}
+          <ApartmentSameLayout peers={sameLayoutPeers} />
 
           {listingId != null ? (
             <RelatedListingsCarousel
-              title="Похожие по цене"
-              fetchUrl={`/discovery/listings/${listingId}/price-neighbors?limit=8`}
-              queryKey={['discovery', 'price-neighbors', listingId]}
+              title="Похожие по цене в других ЖК"
+              queryFn={priceNeighborsFn}
+              queryKey={['listings', 'price-neighbors-other-blocks', listingId, aptRooms, aptPrice, aptArea, blockId]}
+              enabled={Boolean(apiPage) && aptPrice > 0}
               excludeId={listingId}
               className="scroll-mt-28"
             />
