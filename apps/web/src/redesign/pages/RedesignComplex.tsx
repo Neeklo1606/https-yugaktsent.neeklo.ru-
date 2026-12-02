@@ -1,7 +1,7 @@
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { MapPin, Heart, Share2, FileText, Check, Phone } from 'lucide-react';
+import { Heart, Share2, FileText, Check, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ComplexCard from '@/redesign/components/ComplexCard';
 import SnapRail from '@/redesign/components/home/SnapRail';
@@ -16,7 +16,9 @@ import ComplexAnchorNav, { type ComplexSection } from '@/redesign/components/Com
 import Chessboard from '@/redesign/components/Chessboard';
 import ComplexFlatsByType from '@/redesign/components/ComplexFlatsByType';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
-import { chessLiterals, layoutGroupsFromChessboard, shortChessPrice, splitBuildingName } from '@/redesign/lib/chessboard-layout';
+import { chessLiterals, layoutGroupsFromChessboard, splitBuildingName } from '@/redesign/lib/chessboard-layout';
+import ComplexLocationSection from '@/redesign/components/ComplexLocationSection';
+import { complexDataUpdatedAt, formatUpdatedAtRu } from '@/redesign/lib/complex-freshness';
 import type { ChessboardBlockResponse } from '@/redesign/lib/chessboard-api';
 import ChessDebugOverlay from '@/redesign/components/ChessDebugOverlay';
 import { ComplexFaq, ComplexMasterplan, ComplexVideos } from '@/redesign/components/ComplexContentBlocks';
@@ -29,13 +31,9 @@ import LayoutGrid from '@/redesign/components/LayoutGrid';
 import LeadForm from '@/shared/components/LeadForm';
 import { apiGet, apiGetOrNull } from '@/lib/api';
 import {
-  formatPriceFrom,
-  formatPriceRangeDisplay,
+  formatCompactPrice,
+  formatCompactPriceRange,
   compareByPrice,
-  PRICE_ON_REQUEST_CLASS,
-  isPriceFallbackText,
-  formatDisplayPrice,
-  priceAriaLabel,
   isPriceHidden,
 } from '@/redesign/lib/display-price';
 import type { Apartment, ResidentialComplex, SortField, SortDir } from '@/redesign/data/types';
@@ -44,8 +42,6 @@ import { parseApiBlockId, useFavorites } from '@/shared/hooks/useFavorites';
 import { shareCurrentPage } from '@/lib/share-page';
 import { useEntitySeoMeta } from '@/shared/hooks/useEntitySeoMeta';
 import { complexJsonLd, complexSeoText } from '@/shared/seo/structured-seo';
-import { useYandexMapsReady } from '@/shared/hooks/useYandexMapsReady';
-import { useInViewOnce } from '@/shared/hooks/useInViewOnce';
 import { prefersReducedMotion } from '@/redesign/lib/map-sidebar-scroll-utils';
 import {
   buildLayoutGroupsFromApartments,
@@ -62,10 +58,6 @@ import { blockHref } from '@/shared/lib/browse-history-local';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
 import DOMPurify from 'dompurify';
 import { ObjectPageSkeleton, PageLoadError, PageNotFound } from '@/redesign/components/PageLoadState';
-
-declare global {
-  interface Window { ymaps: any; }
-}
 
 const COMPLEX_SLUG_ALIASES: Record<string, string> = {
   'zelenyj-kvartal': '1-j-lermontovskij',
@@ -271,11 +263,6 @@ const RedesignComplex = () => {
   const highlightAptId = new URLSearchParams(location.search).get('apt');
   const [consultOpen, setConsultOpen] = useState(false);
   const [consultContext, setConsultContext] = useState<ConsultationContext | null>(null);
-  const mapRef = useRef<HTMLDivElement>(null);
-  const mapInView = useInViewOnce(mapRef);
-  const { ready: ymapsReady } = useYandexMapsReady({ enabled: mapInView });
-  const mapInstanceRef = useRef<any>(null);
-  const mapInitializedRef = useRef(false);
 
   const similarComplexes = useMemo((): ResidentialComplex[] => {
     if (!complex) return [];
@@ -386,39 +373,19 @@ const RedesignComplex = () => {
     if (hasMasterplan) s.push({ id: 'masterplan', label: 'Генплан' });
     // Блок «О комплексе» есть почти всегда: в фактах хотя бы цена и срок сдачи
     if (complex) s.push({ id: 'description', label: 'О комплексе' });
+    if (hasMap) s.push({ id: 'location', label: 'Расположение' });
     if (hasVideo) s.push({ id: 'video', label: 'Видео' });
     if (complex) s.push({ id: 'mortgage', label: 'Ипотека' });
     if (complex) s.push({ id: 'faq', label: 'Вопросы' });
     if (similarComplexes.length > 0) s.push({ id: 'similar', label: 'Похожие' });
     return s;
-  }, [complex, hasFlatsBlock, hasMasterplan, hasVideo, similarComplexes.length, housingType]);
-
-  const initMap = useCallback(() => {
-    if (!ymapsReady || !complex || mapInstanceRef.current || !mapRef.current || !window.ymaps) return;
-    window.ymaps.ready(() => {
-      if (!mapRef.current || mapInstanceRef.current) return;
-      const map = new window.ymaps.Map(mapRef.current, {
-        center: complex.coords,
-        zoom: 15,
-        controls: ['zoomControl'],
-      });
-      const pm = new window.ymaps.Placemark(
-        complex.coords,
-        {
-          balloonContentHeader: `<strong>${complex.name}</strong>`,
-          balloonContentBody: `<div>${complex.address}</div>`,
-        },
-        { preset: 'islands#blueCircleDotIcon' },
-      );
-      map.geoObjects.add(pm);
-      mapInstanceRef.current = map;
-      mapInitializedRef.current = true;
-    });
-  }, [ymapsReady, complex]);
+  }, [complex, hasFlatsBlock, hasMasterplan, hasMap, hasVideo, similarComplexes.length, housingType]);
 
   const scrollToSection = useCallback(
     (id: string) => {
       // Старые якоря (шахматка, список, планировки) ведут в общий блок «Квартиры и цены»
+      // Старый якорь #map — теперь раздел «Расположение»
+      if (id === 'map') id = 'location';
       const tabByAnchor: Record<string, 'chess' | 'list' | 'plans'> = {
         chess: 'chess', chessboard: 'chess', apartments: 'list', layouts: 'list', plans: 'plans',
       };
@@ -433,11 +400,8 @@ const RedesignComplex = () => {
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
         block: 'start',
       });
-      if (sectionId === 'map' && !mapInitializedRef.current) {
-        window.setTimeout(() => initMap(), 150);
-      }
     },
-    [initMap],
+    [],
   );
 
   // Ссылка вида /complex/slug#chessboard (со страницы квартиры) — открываем нужную вкладку и блок
@@ -470,20 +434,6 @@ const RedesignComplex = () => {
     });
     return () => observer.disconnect();
   }, [navSections, complex?.slug]);
-
-  useEffect(() => {
-    if (!hasMap) return;
-    const el = document.getElementById('map');
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) initMap();
-      },
-      { threshold: 0.1 },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [hasMap, initMap]);
 
   const filterApartments = useCallback(
     (apartments: Apartment[]) => {
@@ -547,7 +497,7 @@ const RedesignComplex = () => {
             ? ([['Домов', String(houses)], ['Секций', String(buildings.length)]] as [string, string][])
             : ([['Корпусов', String(buildings.length)]] as [string, string][]);
         })(),
-        ['Цена', !isPriceHidden(complex.priceFrom) ? formatPriceRangeDisplay(complex.priceFrom, complex.priceTo) : ''],
+        ['Цена', !isPriceHidden(complex.priceFrom) ? formatCompactPriceRange(complex.priceFrom, complex.priceTo) : ''],
       ] as [string, string | undefined][]).filter((row): row is [string, string] => Boolean(row[1] && row[1] !== '—'))
     : [];
 
@@ -589,7 +539,7 @@ const RedesignComplex = () => {
       builder: hasDeveloper ? complex.builder.trim() : null,
       deadline: complex.deadline?.trim() && complex.deadline !== '—' ? complex.deadline.trim() : null,
       address: complex.address?.trim() && complex.address !== '—' ? complex.address.trim() : null,
-      priceFromText: !isPriceHidden(complex.priceFrom) ? formatPriceRangeDisplay(complex.priceFrom, complex.priceTo) : null,
+      priceFromText: !isPriceHidden(complex.priceFrom) ? formatCompactPriceRange(complex.priceFrom, complex.priceTo) : null,
       availableCount,
       buildingsCount: chessboardQuery.data?.buildings.length ?? buildings.length,
       finishings: [...new Set(complex.buildings.flatMap((b) => b.apartments.map((a) => a.finishing)).filter(Boolean))].slice(0, 4),
@@ -635,7 +585,9 @@ const RedesignComplex = () => {
       onClick: () => void shareCurrentPage({ title: complex.name }),
     },
   ];
-  const priceFromText = formatPriceFrom(complex.priceFrom);
+  // Одна цена «от» на всей странице — форматтер шахматки: шапка, меню разделов, нижняя панель
+  const priceFromText = formatCompactPrice(complex.priceFrom, 'от');
+  const dataUpdatedAt = complexDataUpdatedAt(apiBlockQuery.data);
 
   return (
     <div className="min-h-screen bg-background">
@@ -696,11 +648,17 @@ const RedesignComplex = () => {
         <div className="space-y-12 sm:space-y-14">
           {hasFlatsBlock ? (
             <section ref={chessboardSectionRef} id="flats" className="scroll-mt-36">
+              {dataUpdatedAt ? (
+                <p className="mb-2 text-[13px] text-muted-foreground">
+                  Цены и наличие по данным застройщика · обновлено{' '}
+                  <time dateTime={dataUpdatedAt.toISOString()}>{formatUpdatedAtRu(dataUpdatedAt)}</time>
+                </p>
+              ) : null}
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="text-[22px] font-semibold leading-tight tracking-tight lg:text-2xl">{housingType === 'aparthotel' ? 'Апартаменты и цены' : 'Квартиры и цены'}</h2>
                   {listingsTotal > 0 ? (
-                    <p className="mt-1 text-[14px] text-muted-foreground">{listingsTotal.toLocaleString('ru-RU')} в продаже · цены застройщика</p>
+                    <p className="mt-1 text-[14px] text-muted-foreground">{listingsTotal.toLocaleString('ru-RU')} в продаже{dataUpdatedAt ? '' : ' · цены застройщика'}</p>
                   ) : null}
                 </div>
                 {flatsTabs.length > 1 ? (
@@ -849,10 +807,10 @@ const RedesignComplex = () => {
             </Reveal>
           ) : null}
 
-          {hasDescription || hasInfra || hasMap || hasDeveloper || complexFacts.length > 0 ? (
+          {hasDescription || hasInfra || hasDeveloper || complexFacts.length > 0 ? (
             <Reveal as="section" id="description" className="scroll-mt-36">
               {sectionHeading('О комплексе')}
-              <div className={cn('grid gap-4', hasMap && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]')}>
+              <div className="grid gap-4">
                 <div className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
                   {complexFacts.length > 0 || hasDeveloper ? (
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
@@ -923,19 +881,21 @@ const RedesignComplex = () => {
                     </ul>
                   ) : null}
                 </div>
-                {hasMap ? (
-                  <div id="map" className="overflow-hidden rounded-2xl border border-border/70 bg-card">
-                    <div className="flex items-center gap-2 border-b border-border/60 px-4 py-2.5 text-[13px] text-muted-foreground">
-                      <MapPin className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{complex.address}</span>
-                    </div>
-                    <div ref={mapRef} className="h-[300px] bg-muted lg:h-[calc(100%-41px)] lg:min-h-[300px]" />
-                  </div>
-                ) : null}
               </div>
             </Reveal>
           ) : null}
 
+          {hasMap ? (
+            <Reveal as="section" id="location" className="scroll-mt-36">
+              {sectionHeading('Расположение')}
+              <ComplexLocationSection
+                name={complex.name}
+                coords={[complex.coords[0], complex.coords[1]]}
+                address={complex.address}
+                city={city}
+              />
+            </Reveal>
+          ) : null}
 
           {hasVideo ? (
             <Reveal as="section" id="video" className="scroll-mt-36">
@@ -947,6 +907,7 @@ const RedesignComplex = () => {
           <Reveal as="section" id="mortgage" className="scroll-mt-36">
             {sectionHeading(`Ипотека в «${complex.name}»`, 'Прикиньте платёж — точную ставку подберёт менеджер')}
             <MortgageCalculator
+              title={null}
               price={mortgagePrice}
               onLead={() => openComplexConsult(`complex:${complex.slug}:mortgage`)}
             />
@@ -1000,7 +961,7 @@ const RedesignComplex = () => {
         <div className="flex items-center gap-3 max-w-[1400px] mx-auto">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="whitespace-nowrap text-[15px] font-bold tabular-nums">
-              {complex.priceFrom > 0 ? `от ${shortChessPrice(complex.priceFrom)} ₽` : priceFromText}
+              {priceFromText}
             </p>
             {availableCount > 0 ? (
               <p className="truncate text-[12px] text-muted-foreground">{availableCount.toLocaleString('ru-RU')} в продаже</p>

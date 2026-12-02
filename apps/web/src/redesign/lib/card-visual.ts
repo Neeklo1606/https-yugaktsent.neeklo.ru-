@@ -362,3 +362,20 @@ export function complexMinPrice(complex: ResidentialComplex): number | null {
   ].filter((v): v is number => v != null && v > 0);
   return candidates.length ? Math.min(...candidates) : null;
 }
+
+/**
+ * Срок сдачи уже прошёл: самый поздний квартал в строке («3 кв. 2024» или «1 кв. 2024 – 3 кв. 2024»)
+ * закончился не позже `now`. Нет ни одного квартала — false (не утверждаем то, чего не знаем).
+ */
+export function completionQuarterPassed(completion: string | null | undefined, now: Date = new Date()): boolean {
+  if (!completion) return false;
+  let latestEnd: number | null = null;
+  for (const m of completion.matchAll(/([1-4])\s*кв\.?\s*(\d{4})/g)) {
+    const q = Number(m[1]);
+    const y = Number(m[2]);
+    // Первый день следующего квартала — граница «срок прошёл»
+    const end = new Date(y, q * 3, 1).getTime();
+    if (latestEnd == null || end > latestEnd) latestEnd = end;
+  }
+  return latestEnd != null && latestEnd <= now.getTime();
+}

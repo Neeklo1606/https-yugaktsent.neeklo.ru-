@@ -59,6 +59,7 @@ export default function AboutCompany() {
     <div className="min-h-screen bg-background">
       <RedesignHeader />
 
+      <main id="main">
       {/* Первый экран: фото под тёмным градиентом, заголовок и показатели */}
       <section className="relative overflow-hidden">
         <img
@@ -201,6 +202,7 @@ export default function AboutCompany() {
       </section>
 
       <LeadHighlightSection source="about:selection" />
+      </main>
       <FooterSection reserveMobileNav />
     </div>
   );

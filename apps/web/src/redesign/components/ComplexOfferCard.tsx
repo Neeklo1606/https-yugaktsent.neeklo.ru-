@@ -4,10 +4,12 @@ import { Heart, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import StableMediaFrame from '@/redesign/components/StableMediaFrame';
 import type { ResidentialComplex } from '@/redesign/data/types';
-import { complexMinPrice, complexPopularCompletionLine, complexTotalUnits } from '@/redesign/lib/card-visual';
+import { completionQuarterPassed, complexMinPrice, complexPopularCompletionLine, complexTotalUnits } from '@/redesign/lib/card-visual';
 import { formatPriceFrom, formatPriceFromExact, normalizePriceValue } from '@/redesign/lib/display-price';
 import { parseApiBlockId, useFavorites } from '@/shared/hooks/useFavorites';
 import { prefetchHandlers } from '@/shared/lib/route-prefetch';
+import { useMortgagePrograms } from '@/redesign/hooks/useMortgagePrograms';
+import { defaultMonthlyPayment, formatRub } from '@/redesign/components/mortgage/mortgage-math';
 
 /*
  * Карточка ЖК по референсу LiveGrid — одна для главной («Популярные ЖК»), каталога,
@@ -140,6 +142,14 @@ export default function ComplexOfferCard({
   // priceRanges нет у карточки из /blocks/:id (избранное) — тогда «от» из агрегата priceFrom
   const minPrice = complexMinPrice(complex);
   const statusLabel = complex.status === 'completed' ? 'Дом сдан' : complex.status === 'planned' ? 'Старт продаж' : complex.status ? 'Строится' : '';
+  // Статус «Строится», а срок сдачи всех корпусов уже прошёл — не утверждаем «строится», пишем срок как есть
+  const overdue = complex.status === 'building' && completionQuarterPassed(completion);
+  const statusLine = overdue
+    ? `Срок сдачи по данным застройщика: ${completion}`
+    : [statusLabel, deadline && deadline !== statusLabel ? deadline : ''].filter(Boolean).join(' · ');
+  // «Ипотека от … ₽/мес» — формула и параметры калькулятора по умолчанию (взнос 20 %, 20 лет, первая программа)
+  const programs = useMortgagePrograms();
+  const monthly = minPrice != null ? defaultMonthlyPayment(minPrice, programs) : null;
   // Статус, адрес и срок — одной строкой: на телефоне карточка была 550 px, из них 90 px на три строки мета
 
   const onLike = (e: MouseEvent) => {
@@ -173,13 +183,17 @@ export default function ComplexOfferCard({
         {minPrice != null ? (
           <p className="mt-1 text-[17px] font-bold tabular-nums text-foreground">{formatPriceFrom(minPrice)}</p>
         ) : null}
+        {monthly != null ? (
+          <p className="text-[12px] tabular-nums text-muted-foreground">Ипотека от {formatRub(monthly)}/мес</p>
+        ) : null}
 
         <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[14px] text-muted-foreground">
-          {statusLabel ? (
+          {statusLabel && !overdue ? (
             <span className={cn('h-2 w-2 shrink-0 rounded-full', complex.status === 'completed' ? 'bg-success' : 'bg-primary')} aria-hidden />
           ) : null}
-          <span className="truncate">
-            {[statusLabel, deadline && deadline !== statusLabel ? deadline : ''].filter(Boolean).join(' · ')}
+          {/* Длинная подпись срока — переносом, а не обрезкой: квартал должен быть виден */}
+          <span className={overdue ? 'leading-snug' : 'truncate'}>
+            {statusLine}
           </span>
         </p>
         {address ? (
