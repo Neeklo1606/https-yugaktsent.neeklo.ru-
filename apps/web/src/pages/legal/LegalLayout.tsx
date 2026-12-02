@@ -5,7 +5,7 @@ import FooterSection from '@/components/FooterSection';
 import { useSiteContacts } from '@/shared/hooks/useSiteContacts';
 
 /** Дата редакции юридических документов сайта. Меняется вместе с их текстом. */
-export const LEGAL_EDITION = '11 ноября 2026 г.';
+export const LEGAL_EDITION = '2 декабря 2026 г.';
 
 export const LEGAL_DOCS = [
   { to: '/privacy', label: 'Политика обработки персональных данных' },
