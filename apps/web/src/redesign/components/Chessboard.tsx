@@ -14,6 +14,7 @@ import {
   chessColumnGroups,
   chessLiterals,
   countChessCells,
+  inferSoldGaps,
   deadlineQuarter,
   mergeLiteralMatrix,
   shortChessPrice,
@@ -101,7 +102,8 @@ const label = (t: string) => <p className="mb-1.5 text-[12px] font-semibold uppe
 /**
  * Шахматка литера целиком, как у застройщика: секции рядом слева направо, этажи сверху вниз,
  * окна по стоякам. Сверху — выбор дома (со сроком сдачи), секции, комнатности и подсветка цены.
- * Свободные — с ценой, бронь — жёлтые, проданные — серой штриховкой, «нет в продаже» — пунктир.
+ * Свободные — с ценой, бронь — жёлтые, проданные — серой штриховкой (и пустые окна жилых этажей —
+ * фиды отдают только квартиры в продаже, см. inferSoldGaps), «нет в продаже» — пунктир.
  */
 const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = null, onRoomFilter, isLoading = false, onApartmentLead, highlightId = null }: Props) => {
   const navigate = useNavigate();
@@ -134,6 +136,7 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
     [sectionsList],
   );
   const counts = useMemo(() => countChessCells(rows, isOutside), [rows, isOutside]);
+  const soldGaps = useMemo(() => inferSoldGaps(rows, isOutside), [rows, isOutside]);
   const secOfCol = useCallback(
     (col: number) => sectionsList.find((x) => col >= x.colStart && col < x.colStart + x.colCount) ?? null,
     [sectionsList],
@@ -297,6 +300,16 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
       return <div className={CELL} aria-hidden />;
     }
     if (!cell) {
+      if (soldGaps.has(`${floor}:${col}`)) {
+        return (
+          <div
+            className={cn(CELL, 'chess-sold flex items-end border border-transparent px-2 py-1.5 text-[11px] leading-none text-muted-foreground')}
+            title="Продана — квартиры нет в продаже у застройщика"
+          >
+            <span>продана</span>
+          </div>
+        );
+      }
       return <div className={cn(CELL, 'border border-dashed border-border/80')} title="Нет в продаже" aria-hidden />;
     }
     const dim = isDimmed(cell.rooms);
@@ -405,7 +418,7 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
   const filters = (
     <div className={cn('rounded-2xl border border-border/70 bg-card', isMobile ? 'space-y-3 p-3' : 'space-y-4 p-5')}>
       {literals.length > 1 || sections.length > 1 ? (
-      <div className={cn('grid', isMobile ? 'grid-cols-2 gap-2' : 'gap-4 lg:grid-cols-[minmax(0,1fr)_auto]')}>
+      <div className={cn('grid', isMobile ? 'grid-cols-2 gap-2' : 'gap-4')}>
         {literals.length > 1 ? (
           <div className="min-w-0">
             {label('Дом')}
@@ -421,8 +434,7 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
               >
                 {literals.map((l) => (
                   <option key={l.group} value={l.group}>
-                    {l.group}
-                    ({l.available})
+                    {`${l.group}${l.deadline ? `, ${l.deadline}` : ''} (${l.available})`}
                   </option>
                 ))}
               </select>
@@ -511,10 +523,22 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
         </h3>
         <p className="text-[14px] text-muted-foreground">
           <b className="font-semibold text-foreground tabular-nums">{fmtInt(counts.available + counts.reserved)}</b> в продаже из{' '}
-          <span className="tabular-nums">{fmtInt(counts.total)}</span> · {rows.length}{' '}
-          {rows.length === 1 ? 'этаж' : rows.length % 10 >= 2 && rows.length % 10 <= 4 && (rows.length < 12 || rows.length > 14) ? 'этажа' : 'этажей'}
+          <span className="tabular-nums">{fmtInt(counts.total)}</span>
+          {counts.sold > 0 && counts.total > 0 ? (
+            <>
+              {' '}· продано <span className="tabular-nums">{fmtInt(counts.sold)}</span> ({Math.round((counts.sold / counts.total) * 100)} %)
+            </>
+          ) : null}
+          {topFloor > 0 ? (
+            <>
+              {' '}· {topFloor}{' '}
+              {topFloor % 10 === 1 && topFloor % 100 !== 11 ? 'этаж' : topFloor % 10 >= 2 && topFloor % 10 <= 4 && (topFloor % 100 < 12 || topFloor % 100 > 14) ? 'этажа' : 'этажей'}
+            </>
+          ) : null}
         </p>
       </div>
+
+      {isMobile ? legend : null}
 
       <div
         role="group"
@@ -633,7 +657,6 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
           <p className="p-6 text-center text-sm text-muted-foreground">В этом доме нет данных о квартирах</p>
         )}
       </div>
-      {isMobile ? legend : null}
       <p className="text-[12px] text-muted-foreground">
         {isMobile ? 'Нажмите на свободную квартиру — покажем планировку.' : 'Наведите на квартиру — покажем планировку, нажмите — откроем её страницу.'}{' '}
         {columns.length > 12 ? 'Сетку можно прокручивать вбок. ' : ''}Данные застройщика, обновляются несколько раз в день.

@@ -5,7 +5,7 @@
  * с встроенными данными (window.__YUG_RQ__) — без цепочки «настройки → города → ЖК».
  */
 import { renderToString } from 'react-dom/server';
-import { StaticRouter } from 'react-router-dom/server';
+import { StaticRouter } from 'react-router-dom';
 import { Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, dehydrate, type Query } from '@tanstack/react-query';
 import { AuthProvider, type AuthState } from '@/shared/hooks/useAuth';

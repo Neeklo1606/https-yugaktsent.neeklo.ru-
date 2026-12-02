@@ -126,6 +126,9 @@ export function normalizeOffer(offer) {
     price: num(offer.price?.value ?? offer.price),
     pricePerMeter: num(offer["price-meter"]?.value ?? offer["price-meter"]),
     status: normalizeStatus(offer),
+    // Субъект РФ и город лота (JCAT/Яндекс: <location><region>, <locality-name>) — проверка «фид не про наш регион»
+    subject: text(offer.location?.region),
+    locality: text(offer.location?.["locality-name"]),
     propertyTypeLabel: text(offer.property_type),
     windowView: text(offer["window-view"]),
     description: text(offer.description),

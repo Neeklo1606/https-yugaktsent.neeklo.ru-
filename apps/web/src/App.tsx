@@ -85,7 +85,6 @@ const AdminManualHouse = lazyWithReload('AdminManualHouse', () => import("./admi
 const AdminManualLand = lazyWithReload('AdminManualLand', () => import("./admin/pages/AdminManualLand"));
 const AdminManualCommercial = lazyWithReload('AdminManualCommercial', () => import("./admin/pages/AdminManualCommercial"));
 const AdminManualParking = lazyWithReload('AdminManualParking', () => import("./admin/pages/AdminManualParking"));
-const AdminFeedImport = lazyWithReload('AdminFeedImport', () => import("./admin/pages/AdminFeedImport"));
 const AdminNews = lazyWithReload('AdminNews', () => import("./admin/pages/AdminNews"));
 const AdminRegions = lazyWithReload('AdminRegions', () => import("./admin/pages/AdminRegions"));
 const AdminHomepage = lazyWithReload('AdminHomepage', () => import("./admin/pages/AdminHomepage"));
@@ -231,7 +230,8 @@ const AppRoutes = () => (
       <Route path="listings/manual-commercial/:listingId/edit" element={<RequireAuth roles={['admin', 'editor', 'agent']}><AdminManualCommercial /></RequireAuth>} />
       <Route path="listings/manual-parking/new" element={<RequireAuth roles={['admin', 'editor', 'agent']}><AdminManualParking /></RequireAuth>} />
       <Route path="listings/manual-parking/:listingId/edit" element={<RequireAuth roles={['admin', 'editor', 'agent']}><AdminManualParking /></RequireAuth>} />
-      <Route path="feed-import" element={<RequireAuth roles={['admin', 'editor']}><AdminFeedImport /></RequireAuth>} />
+      {/* Импорт TrendAgent не используется: фиды ЖК — в «Фиды и источники» */}
+      <Route path="feed-import" element={<Navigate to="/admin/data-sources" replace />} />
       <Route path="feed-links" element={<Navigate to="/admin/data-sources" replace />} />
       <Route path="news" element={<RequireAuth roles={['admin', 'editor']}><AdminNews /></RequireAuth>} />
       <Route path="regions" element={<RequireAuth roles={['admin', 'editor']}><AdminRegions /></RequireAuth>} />
@@ -323,7 +323,7 @@ const App = () => (
     <DeferredToaster />
     <ShareDialogHost />
       {/* startTransition: при переходе остаётся текущий экран, пока грузится следующий — без спиннера на весь экран */}
-      <BrowserRouter future={{ v7_startTransition: true }}>
+      <BrowserRouter>
         <ScrollToTop />
         <NavProgress />
         <SeoRouteMeta />

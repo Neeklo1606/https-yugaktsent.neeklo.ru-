@@ -9,11 +9,29 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  HttpException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles, CurrentUser } from '../../auth/decorators';
 import { FeedImportService } from './feed-import.service';
 import { FeedRecoveryService } from './feed-recovery.service';
+
+/**
+ * Отчёты по фиду TrendAgent (about.json) — наследие базовой платформы. ЮгАкцент берёт фиды
+ * застройщиков через profitbase-sync («Фиды и источники»), адрес TrendAgent не настроен —
+ * вместо 500 после таймаута отвечаем понятным 503.
+ */
+async function trendAgentReport<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof HttpException) throw err;
+    throw new ServiceUnavailableException(
+      'Импорт TrendAgent не подключён. Фиды ЖК подключаются и проверяются в разделе «Фиды и источники».',
+    );
+  }
+}
 
 @ApiTags('Admin / Feed Import')
 @ApiBearerAuth()
@@ -88,9 +106,11 @@ export class FeedImportController {
     @Query('region') region?: string,
     @Query('include_apartments') includeApartments?: string,
   ) {
-    return this.service.getFeedIntegrityReport(
-      String(region || 'msk').toLowerCase(),
-      includeApartments === '1' || includeApartments === 'true',
+    return trendAgentReport(() =>
+      this.service.getFeedIntegrityReport(
+        String(region || 'msk').toLowerCase(),
+        includeApartments === '1' || includeApartments === 'true',
+      ),
     );
   }
 
@@ -108,7 +128,7 @@ export class FeedImportController {
   })
   @ApiQuery({ name: 'region', required: false, example: 'msk' })
   diagnostics(@Query('region') region?: string) {
-    return this.service.feedVsDbDiagnostics(String(region || 'msk').toLowerCase());
+    return trendAgentReport(() => this.service.feedVsDbDiagnostics(String(region || 'msk').toLowerCase()));
   }
 
   @Get('probe')

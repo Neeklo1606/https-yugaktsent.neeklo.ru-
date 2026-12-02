@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildComplexFaq, parseComplexContent, videoEmbed } from './complex-content';
-import { buildChessRows, countChessCells, groupChessBuildings, shortChessPrice, splitBuildingName } from './chessboard-layout';
+import { buildChessRows, countChessCells, groupChessBuildings, inferSoldGaps, shortChessPrice, splitBuildingName } from './chessboard-layout';
 
 describe('videoEmbed', () => {
   it('VK', () => {
@@ -62,6 +62,24 @@ describe('chessboard-layout', () => {
     } as never);
     expect(rows.map((r) => r.floor)).toEqual([5, 4, 3, 2]);
     expect(countChessCells(rows)).toMatchObject({ available: 2, reserved: 0, soldOrClosed: 6, total: 8 });
+    // Стояк 2 пуст целиком, этажи 3–4 пусты целиком — это «нет в продаже», а не проданные
+    expect(countChessCells(rows)).toMatchObject({ sold: 0, closed: 6 });
+  });
+  it('пустое окно жилого этажа и стояка — продано (фид отдаёт только квартиры в продаже)', () => {
+    const apt = (id: string, floor: number) => ({
+      id, number: '', floor, rooms: 1, roomLabel: '', area: 40, layoutFingerprint: '', price: 5e6, pricePerMeter: 0,
+      finishing: '', status: 'available' as const, section: 1, planImage: null,
+    });
+    const rows = buildChessRows({
+      floors: [3, 2, 1], shaftCount: 2,
+      grid: [[{ floor: 3, shaftIndex: 1, apartment: apt('1', 3) }, { floor: 3, shaftIndex: 2, apartment: null }],
+             [{ floor: 2, shaftIndex: 1, apartment: null }, { floor: 2, shaftIndex: 2, apartment: apt('2', 2) }],
+             [{ floor: 1, shaftIndex: 1, apartment: null }, { floor: 1, shaftIndex: 2, apartment: null }]],
+    } as never);
+    expect([...inferSoldGaps(rows)].sort()).toEqual(['2:0', '3:1']);
+    expect(countChessCells(rows)).toMatchObject({ available: 2, sold: 2, closed: 2, total: 6 });
+    // Окно вне своей секции не считается
+    expect(inferSoldGaps(rows, (f, c) => f === 3 && c === 1).has('3:1')).toBe(false);
   });
   it('короткая цена', () => {
     expect(shortChessPrice(9_540_000)).toBe('9,54 млн');

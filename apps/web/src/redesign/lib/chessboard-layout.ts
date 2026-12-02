@@ -78,22 +78,51 @@ export type ChessCounts = {
   reserved: number;
   /** Проданные по данным застройщика + пустые окна (нет в продаже) */
   soldOrClosed: number;
-  /** Только проданные по данным застройщика */
+  /** Проданные: по статусу застройщика и пустые окна жилых этажей и стояков (см. inferSoldGaps) */
   sold: number;
-  /** Окна, по которым у застройщика нет данных (сняты с продажи или проданы раньше выгрузки) */
+  /** Окна без данных на этажах или стояках, где квартир нет вовсе (коммерция, тех. этажи, не выведено в продажу) */
   closed: number;
   total: number;
 };
 
+/**
+ * Фиды ССК (JCAT), ДомКлик и ЦИАН отдают только квартиры в продаже: проданная просто исчезает из
+ * выгрузки, а проданные до начала синхронизации мы не видели никогда. Пустое окно считаем проданным,
+ * если на его этаже и в его стояке есть хоть одна квартира из фида — значит, квартира там есть.
+ * Целиком пустые этажи и стояки остаются «нет в продаже». Ключ — `${floor}:${col}`.
+ */
+export function inferSoldGaps(rows: ChessRow[], isOutside?: (floor: number, col: number) => boolean): Set<string> {
+  const floorsWithData = new Set<number>();
+  const colsWithData = new Set<number>();
+  for (const r of rows) {
+    r.cells.forEach((cell, i) => {
+      if (cell) {
+        floorsWithData.add(r.floor);
+        colsWithData.add(i);
+      }
+    });
+  }
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!floorsWithData.has(r.floor)) continue;
+    r.cells.forEach((cell, i) => {
+      if (!cell && colsWithData.has(i) && !isOutside?.(r.floor, i)) out.add(`${r.floor}:${i}`);
+    });
+  }
+  return out;
+}
+
 export function countChessCells(rows: ChessRow[], isOutside?: (floor: number, col: number) => boolean): ChessCounts {
   const c: ChessCounts = { available: 0, reserved: 0, soldOrClosed: 0, sold: 0, closed: 0, total: 0 };
+  const gaps = inferSoldGaps(rows, isOutside);
   for (const r of rows) {
     for (const [i, cell] of r.cells.entries()) {
       if (!cell && isOutside?.(r.floor, i)) continue;
       c.total += 1;
       if (!cell) {
-        c.closed += 1;
         c.soldOrClosed += 1;
+        if (gaps.has(`${r.floor}:${i}`)) c.sold += 1;
+        else c.closed += 1;
       } else if (cell.status === 'sold') {
         c.sold += 1;
         c.soldOrClosed += 1;

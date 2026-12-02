@@ -280,6 +280,31 @@ async function adoptStoredPlan(lg, entry) {
   }
 }
 
+/** Субъекты, где работает агентство: всё остальное в фиде — чужой проект (как «Борский» ССК в Ленобласти) */
+const ALLOWED_SUBJECTS = (process.env.SYNC_ALLOWED_SUBJECTS || "краснодарский край,республика адыгея,адыгея")
+  .split(",")
+  .map((x) => x.trim().toLowerCase())
+  .filter(Boolean);
+
+/**
+ * Если больше половины лотов с указанным регионом — вне ALLOWED_SUBJECTS, возвращает «Регион (город)».
+ * Лоты без региона (ДомКлик, ЦИАН, Profitbase) не учитываются — проверка срабатывает только по явным данным.
+ */
+export function foreignRegionOf(offers, allowed = ALLOWED_SUBJECTS) {
+  const withSubject = offers.filter((o) => o.subject);
+  if (!withSubject.length) return null;
+  const foreign = withSubject.filter((o) => !allowed.includes(String(o.subject).trim().toLowerCase()));
+  if (foreign.length * 2 <= withSubject.length) return null;
+  const top = (key) => {
+    const c = new Map();
+    for (const o of foreign) if (o[key]) c.set(o[key], (c.get(o[key]) ?? 0) + 1);
+    return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  const subject = top("subject");
+  const locality = top("locality");
+  return locality && locality !== subject ? `${subject} (${locality})` : subject;
+}
+
 export async function syncFeed(feedConfig, lg, state, feedKey) {
   const feedUrl = feedConfig.feed_url;
   if (!feedUrl) return { skipped: true, reason: "no feed_url" };
@@ -299,6 +324,31 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
   const offers = await fetchProfitbaseFeed(feedUrl);
   const block = await lg.ensureBlock(blockName);
   const bucket = state.feeds[feedKey] || (state.feeds[feedKey] = {});
+
+  // Фид про другой регион: квартиры не публикуем, уже опубликованные снимаем с витрины
+  const foreign = foreignRegionOf(offers);
+  if (foreign) {
+    const shown = (await lg.loadBlockListings(block.id)).filter((l) => l.status === "ACTIVE" || l.status === "RESERVED");
+    let hidden = 0;
+    if (process.env.SYNC_HIDE_DRY_RUN !== "1") {
+      for (const l of shown) {
+        try {
+          await lg.hideListing(l.id);
+          hidden += 1;
+        } catch (err) {
+          console.warn(`[profitbase-sync] не снято ${l.id}: ${err.message}`);
+        }
+      }
+    }
+    const message = `Фид про другой регион: ${foreign} — квартиры не показываются на сайте (снято ${hidden}). Проверьте ссылку на фид или регион ЖК`;
+    console.warn(`[profitbase-sync] ${feedKey}: ${message}`);
+    if (feedConfig.id) {
+      await lg
+        .markFeedSynced(feedConfig.id, { status: "error", total: offers.length, created: 0, updated: 0, errors: 1, errorMessage: message })
+        .catch(() => {});
+    }
+    return { feed: feedKey, block: blockName, total: offers.length, created: 0, updated: 0, skipped: offers.length, hidden, foreignRegion: foreign };
+  }
 
   const skipMedia =
     process.env.FEED_SKIP_MEDIA === "1" || process.env.FEED_SKIP_MEDIA === "true";

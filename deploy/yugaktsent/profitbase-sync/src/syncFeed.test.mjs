@@ -158,3 +158,16 @@ test("кандидаты обложки: кадры дома, затем фот�
   assert.deepEqual(coverCandidates(offers), ["a.jpg", "b.jpg", "c.jpg"]);
   assert.deepEqual(coverCandidates([]), []);
 });
+
+import { foreignRegionOf } from "./syncFeed.js";
+
+test("foreignRegionOf: фид ССК «Борский» про Ленобласть — чужой регион", () => {
+  const spb = { subject: "Ленинградская область", locality: "Санкт-Петербург" };
+  const ana = { subject: "Краснодарский край", locality: "Анапа" };
+  assert.equal(foreignRegionOf([spb, spb, spb]), "Ленинградская область (Санкт-Петербург)");
+  assert.equal(foreignRegionOf([ana, ana, spb]), null);
+  // Адыгея (Майкоп, Яблоновский) — наш регион
+  assert.equal(foreignRegionOf([{ subject: "Республика Адыгея", locality: "Майкоп" }]), null);
+  // Без региона в фиде (ДомКлик, ЦИАН) — не проверяем
+  assert.equal(foreignRegionOf([{ externalId: "1" }, { externalId: "2" }]), null);
+});
