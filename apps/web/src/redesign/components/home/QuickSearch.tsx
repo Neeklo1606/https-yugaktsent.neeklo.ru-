@@ -126,13 +126,14 @@ type Variant = 'hero' | 'below';
 
 /**
  * Быстрые ссылки под поиском — только фильтры, которые каталог реально понимает и API отрабатывает:
- * rooms, price_max, housing (проверено на /blocks и /listings). Срок сдачи (deadline) сюда не ставим:
- * фильтр срока в API каталога сейчас возвращает пустой список.
+ * rooms, price_max, housing (проверено на /blocks и /listings), срок сдачи deadline — по ЖК
+ * (корпуса фидов получили deadline_key 02.12; на /listings этот параметр не передаём).
  */
 const QUICK_LINKS: { label: string; params?: Record<string, string>; href?: string }[] = [
   { label: 'Студии', params: { rooms: '0', group: 'flats' } },
   { label: '1-комнатные', params: { rooms: '1', group: 'flats' } },
   { label: 'До 8 млн', params: { price_max: '8000000', group: 'flats' } },
+  { label: 'Сдача в 2027', params: { deadline: '2027' } },
   { label: 'Апартаменты', params: { housing: 'aparthotel' } },
   { label: 'Семейная ипотека', href: '/mortgage' },
 ];

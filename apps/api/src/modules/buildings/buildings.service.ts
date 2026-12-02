@@ -151,7 +151,8 @@ export class BuildingsService {
           name: dto.name?.trim() || null,
           queue: dto.queue?.trim() || null,
           deadline: this.parseDateOrNull(dto.deadline),
-          deadlineKey: this.parseDateOrNull(dto.deadlineKey),
+          // Фильтр каталога «срок сдачи» ищет по deadline_key; фиды и админка присылают только deadline
+          deadlineKey: this.parseDateOrNull(dto.deadlineKey) ?? this.parseDateOrNull(dto.deadline),
           subsidy: dto.subsidy ?? false,
           latitude: this.normalizeDecimal(dto.latitude),
           longitude: this.normalizeDecimal(dto.longitude),
@@ -237,7 +238,9 @@ export class BuildingsService {
           ...(dto.deadline !== undefined ? { deadline: this.parseDateOrNull(dto.deadline) } : {}),
           ...(dto.deadlineKey !== undefined
             ? { deadlineKey: this.parseDateOrNull(dto.deadlineKey) }
-            : {}),
+            : dto.deadline !== undefined
+              ? { deadlineKey: this.parseDateOrNull(dto.deadline) }
+              : {}),
           ...(dto.subsidy !== undefined ? { subsidy: dto.subsidy } : {}),
           ...(dto.latitude !== undefined ? { latitude: this.normalizeDecimal(dto.latitude) } : {}),
           ...(dto.longitude !== undefined ? { longitude: this.normalizeDecimal(dto.longitude) } : {}),
