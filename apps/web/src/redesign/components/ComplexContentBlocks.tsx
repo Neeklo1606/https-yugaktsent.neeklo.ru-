@@ -129,7 +129,7 @@ export function ComplexFaq({ items }: { items: { q: string; a: string }[] }) {
         ))}
       </div>
       {items.length > visible.length ? (
-        <button type="button" onClick={() => setShowAll(true)} className="text-[14px] font-medium text-primary hover:underline">
+        <button type="button" onClick={() => setShowAll(true)} className="inline-flex min-h-11 items-center text-[14px] font-medium text-primary hover:underline">
           Ещё вопросы ({items.length - visible.length})
         </button>
       ) : null}

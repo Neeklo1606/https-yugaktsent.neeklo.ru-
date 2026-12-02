@@ -131,10 +131,10 @@ const CookieBanner = () => {
       </p>
       {analytics ? (
         <div className="flex shrink-0 items-center gap-1">
-          <button type="button" onClick={() => accept('no')} className={btnClass('ghost', { size: 'sm', className: 'h-8 px-2 text-[12px] sm:px-3 sm:text-[13px]' })}>
+          <button type="button" onClick={() => accept('no')} className={btnClass('ghost', { size: 'sm', className: '!min-h-11 !px-2 text-[12px] sm:!min-h-0 sm:h-8 sm:!px-3 sm:text-[13px]' })}>
             Только нужные
           </button>
-          <button type="button" onClick={() => accept('yes')} className={btnClass('primary', { size: 'sm', className: 'h-8 px-3 text-[12px] sm:px-4 sm:text-[13px]' })}>
+          <button type="button" onClick={() => accept('yes')} className={btnClass('primary', { size: 'sm', className: 'min-h-11 px-3 text-[12px] sm:min-h-0 sm:h-8 sm:px-4 sm:text-[13px]' })}>
             Принять
           </button>
         </div>

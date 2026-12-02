@@ -180,7 +180,7 @@ async function checkPage(browser, route, vp) {
       smallTargets,
       errorScreen: markers.find((m) => text.includes(m)) ?? null,
       h1: document.querySelectorAll("h1").length,
-      metro: /метро/i.test(text),
+      metro: /(^|[^а-яё])метро(?![а-яё])/i.test(text), // не «метров»
     };
   }, { markers: ERROR_MARKERS, mobile: vp.width < 768 }).catch((e) => ({ evalError: e.message }));
 
