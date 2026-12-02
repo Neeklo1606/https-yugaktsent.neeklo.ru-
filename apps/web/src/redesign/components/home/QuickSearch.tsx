@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Map as MapIcon, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,7 @@ import { buildListingsSearchParams } from '@/redesign/lib/catalog-api-params';
 import { resetFiltersForObjectType } from '@/redesign/lib/catalog-filter-config';
 import { useHomeFilterOptions } from '@/redesign/hooks/useHomeFilterOptions';
 import { defaultFilters, type CatalogFilters, type MarketType, type ObjectType } from '@/redesign/data/types';
+import { cityLocative } from '@/redesign/lib/city-case';
 
 const ROOMS: { room: number; label: string }[] = [
   { room: 0, label: 'Студия' },
@@ -124,6 +125,48 @@ const InlineRoomChips = ({ value, onToggle, className }: { value: number[]; onTo
 type Variant = 'hero' | 'below';
 
 /**
+ * Быстрые ссылки под поиском — только фильтры, которые каталог реально понимает и API отрабатывает:
+ * rooms, price_max, housing (проверено на /blocks и /listings). Срок сдачи (deadline) сюда не ставим:
+ * фильтр срока в API каталога сейчас возвращает пустой список.
+ */
+const QUICK_LINKS: { label: string; params?: Record<string, string>; href?: string }[] = [
+  { label: 'Студии', params: { rooms: '0', group: 'flats' } },
+  { label: '1-комнатные', params: { rooms: '1', group: 'flats' } },
+  { label: 'До 8 млн', params: { price_max: '8000000', group: 'flats' } },
+  { label: 'Апартаменты', params: { housing: 'aparthotel' } },
+  { label: 'Семейная ипотека', href: '/mortgage' },
+];
+
+function quickLinkHref(link: (typeof QUICK_LINKS)[number], regionId: number | null | undefined): string {
+  if (link.href) return link.href;
+  const sp = new URLSearchParams(link.params);
+  if (regionId != null) sp.set('region_id', String(regionId));
+  return `/catalog?${sp.toString()}`;
+}
+
+const QuickLinks = ({ regionId, tone }: { regionId: number | null | undefined; tone: 'onImage' | 'plain' }) => (
+  <nav aria-label="Быстрый подбор" className="mt-3">
+    <ul className="flex flex-wrap gap-2">
+      {QUICK_LINKS.map((l) => (
+        <li key={l.label}>
+          <Link
+            to={quickLinkHref(l, regionId)}
+            className={cn(
+              'inline-flex h-9 items-center rounded-full border px-3.5 text-[14px] font-medium transition-colors',
+              tone === 'onImage'
+                ? 'border-white/30 bg-black/25 text-white backdrop-blur-sm hover:bg-black/40'
+                : 'border-border bg-card text-foreground hover:border-primary/40 hover:text-primary',
+            )}
+          >
+            {l.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  </nav>
+);
+
+/**
  * Быстрый поиск главной. Схема фильтров и query-параметры те же, что у /catalog
  * (catalogFiltersIntoSearchParams), поэтому каталог открывается ровно с выбранным.
  *
@@ -221,13 +264,15 @@ const QuickSearch = ({ variant = 'below' }: { variant?: Variant }) => {
   const isFlats = filters.objectType === 'apartments' || filters.objectType === 'rooms';
   const showRoomsAndFloor = isFlats;
 
+  // Счётчик на кнопке — по выбранному городу (в баннере — общее число по всем городам), подписываем город
+  const cityIn = cityLocative(regionName);
   const submitLabel = filters.search.trim()
     ? 'Найти'
     : total == null
       ? 'Показать объекты'
       : total === 0
         ? 'Ничего не найдено'
-        : `Показать ${total.toLocaleString('ru-RU')} ${isFlats ? plural(total, 'квартиру', 'квартиры', 'квартир') : plural(total, 'объект', 'объекта', 'объектов')}`;
+        : `Показать ${total.toLocaleString('ru-RU')} ${isFlats ? plural(total, 'квартиру', 'квартиры', 'квартир') : plural(total, 'объект', 'объекта', 'объектов')}${cityIn ? ` в ${cityIn}` : ''}`;
 
   const locationField =
     regionRows.length > 1 ? (
@@ -405,6 +450,7 @@ const QuickSearch = ({ variant = 'below' }: { variant?: Variant }) => {
             </div>
           </div>
         </div>
+        <QuickLinks regionId={regionId} tone="onImage" />
         {paramsSheet}
       </section>
     );
@@ -443,6 +489,7 @@ const QuickSearch = ({ variant = 'below' }: { variant?: Variant }) => {
           Выбрать ЖК на карте
         </button>
       </div>
+      <QuickLinks regionId={regionId} tone="plain" />
 
       <Sheet open={searchSheetOpen} onOpenChange={setSearchSheetOpen}>
         <SheetContent side="bottom" className="flex h-[100svh] flex-col gap-0 rounded-none p-0 [&>button.absolute]:hidden">

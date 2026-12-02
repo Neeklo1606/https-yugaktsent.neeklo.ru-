@@ -3,8 +3,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ResidentialComplex } from '@/redesign/data/types';
 import {
-  formatDisplayPrice,
-  formatPriceFrom,
+  formatCompactPrice,
   isPriceFallbackText,
   isPriceHidden,
   PRICE_ON_REQUEST_CLASS,
@@ -68,7 +67,8 @@ export default function ComplexSummaryCard({
   const { data: settings } = useSiteSettings();
   const phone = settingOptional(settings, 'phone_main');
   const phoneHref = phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : null;
-  const priceText = formatPriceFrom(complex.priceFrom);
+  // Тот же форматтер, что в меню разделов, нижней панели и шахматке: «от 7,98 млн ₽»
+  const priceText = formatCompactPrice(complex.priceFrom, 'от');
   const bands = complexPriceBandRows(complex);
   const st = statusText(complex.status);
   const deadline = realValue(complex.deadline);
@@ -125,7 +125,7 @@ export default function ComplexSummaryCard({
           ) : null}
           {availableCount > 0 && !isPriceHidden(complex.priceTo) && complex.priceTo !== complex.priceFrom ? ' · ' : null}
           {!isPriceHidden(complex.priceTo) && complex.priceTo !== complex.priceFrom
-            ? formatDisplayPrice(complex.priceTo, { prefix: 'до' })
+            ? formatCompactPrice(complex.priceTo, 'до')
             : null}
         </p>
       </div>

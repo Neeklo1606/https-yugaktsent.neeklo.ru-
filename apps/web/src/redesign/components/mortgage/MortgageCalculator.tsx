@@ -6,6 +6,8 @@ import { typo } from '@/shared/lib/typography';
 import {
   calcMortgage,
   formatRate,
+  MORTGAGE_DEFAULT_DOWN_PCT,
+  MORTGAGE_DEFAULT_YEARS,
   formatRub,
   parseMortgageBanks,
   parseMortgagePrograms,
@@ -16,7 +18,8 @@ type Props = {
   price?: number;
   /** Узкая версия для боковых колонок: всё в одну колонку, без списка банков. */
   compact?: boolean;
-  title?: string;
+  /** null — без своего заголовка: когда над калькулятором уже есть заголовок раздела */
+  title?: string | null;
   /**
    * Кнопка «Подобрать ипотеку»; без обработчика кнопку не рисуем.
    * Аргумент — параметры расчёта одной строкой, для комментария к заявке.
@@ -28,8 +31,8 @@ type Props = {
 const DEFAULT_PRICE = 6_000_000;
 const MAX_PRICE = 500_000_000;
 const MAX_DOWN_PCT = 90;
-const DEFAULT_DOWN_PCT = 20;
-const DEFAULT_YEARS = 20;
+const DEFAULT_DOWN_PCT = MORTGAGE_DEFAULT_DOWN_PCT;
+const DEFAULT_YEARS = MORTGAGE_DEFAULT_YEARS;
 
 export const MORTGAGE_DISCLAIMER =
   'Расчёт предварительный, не является офертой. Точную ставку и условия подтвердит банк.';
@@ -317,14 +320,18 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
   return (
     <section
       className={cn('rounded-2xl border border-border bg-card p-4 sm:p-6', className)}
-      aria-labelledby={`${uid}-title`}
+      aria-labelledby={title ? `${uid}-title` : undefined}
+      aria-label={title ? undefined : 'Ипотечный калькулятор'}
     >
-      <h2 id={`${uid}-title`} className={cn('font-semibold', compact ? 'text-lg' : 'text-title')}>
-        {title}
-      </h2>
+      {title ? (
+        <h2 id={`${uid}-title`} className={cn('font-semibold', compact ? 'text-lg' : 'text-title')}>
+          {title}
+        </h2>
+      ) : null}
       <div
         className={cn(
-          'mt-4 grid gap-5 sm:mt-5',
+          'grid gap-5',
+          title && 'mt-4 sm:mt-5',
           !compact && 'lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] lg:items-start lg:gap-8',
         )}
       >

@@ -45,6 +45,28 @@ export function calcMortgage(input: MortgageInput): MortgageResult {
   return { loanAmount, monthlyPayment, totalPaid, overpayment: Math.max(0, totalPaid - loanAmount) };
 }
 
+/** Параметры калькулятора по умолчанию: взнос 20 %, срок 20 лет; ставка — первая программа. */
+export const MORTGAGE_DEFAULT_DOWN_PCT = 20;
+export const MORTGAGE_DEFAULT_YEARS = 20;
+
+/**
+ * Платёж в месяц при параметрах калькулятора по умолчанию — для строки «Ипотека от … ₽/мес»
+ * на карточках ЖК. Ставка — первая программа (как выбирает калькулятор при открытии).
+ * Нет цены или программы — null.
+ */
+export function defaultMonthlyPayment(price: number | null | undefined, programs: MortgageProgram[]): number | null {
+  const p = Number(price);
+  const rate = programs[0]?.rate;
+  if (!Number.isFinite(p) || p <= 0 || rate == null) return null;
+  const { monthlyPayment } = calcMortgage({
+    price: Math.round(p),
+    downPayment: Math.round((Math.round(p) * MORTGAGE_DEFAULT_DOWN_PCT) / 100),
+    years: MORTGAGE_DEFAULT_YEARS,
+    ratePct: rate,
+  });
+  return monthlyPayment > 0 ? monthlyPayment : null;
+}
+
 /** «12 345 678 ₽» — пробелы-разделители разрядов как в ru-RU (неразрывные). */
 export function formatRub(amount: number): string {
   return `${Math.round(finite(amount)).toLocaleString('ru-RU')}\u00a0₽`;

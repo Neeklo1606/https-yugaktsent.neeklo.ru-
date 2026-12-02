@@ -3,6 +3,8 @@
  * Iteration 3 — price fallback normalization.
  */
 
+import { shortChessPrice } from '@/redesign/lib/chessboard-layout';
+
 export const MIN_REASONABLE_PRICE_RUB = 100_000;
 
 export const PRICE_ON_REQUEST = 'Цена по запросу';
@@ -106,6 +108,35 @@ export function formatPriceRangeDisplay(
   if (minRub !== null) return formatDisplayPrice(minRub, { prefix: 'от' });
   if (maxRub !== null) return formatDisplayPrice(maxRub, { prefix: 'до' });
   return PRICE_ON_REQUEST;
+}
+
+/**
+ * Цена страницы ЖК тем же форматтером, что шахматка (shortChessPrice): «от 7,98 млн ₽», «до 25,4 млн ₽».
+ * Шапка, меню разделов и нижняя панель карточки ЖК показывают одну и ту же цифру.
+ */
+export function formatCompactPrice(
+  value: string | number | null | undefined,
+  prefix?: PricePrefix,
+): string {
+  const rub = normalizePriceValue(value);
+  if (rub === null) return PRICE_ON_REQUEST;
+  const amount = `${shortChessPrice(rub).replace(' ', '\u00a0')}\u00a0₽`;
+  return prefix ? `${prefix} ${amount}` : amount;
+}
+
+/** Диапазон для фактов ЖК: «от 7,98 млн ₽ до 25,4 млн ₽» в формате шахматки */
+export function formatCompactPriceRange(
+  min: number | null | undefined,
+  max: number | null | undefined,
+): string {
+  const minRub = normalizePriceValue(min);
+  const maxRub = normalizePriceValue(max);
+  if (minRub === null && maxRub === null) return PRICE_ON_REQUEST;
+  if (minRub !== null && maxRub !== null && Math.abs(minRub - maxRub) >= 1) {
+    return `${formatCompactPrice(minRub, 'от')} ${formatCompactPrice(maxRub, 'до')}`;
+  }
+  if (minRub !== null) return formatCompactPrice(minRub, maxRub !== null ? undefined : 'от');
+  return formatCompactPrice(maxRub, 'до');
 }
 
 /** Mortgage / installment label with unavailable fallback. */
