@@ -330,7 +330,7 @@ export function complexSeoText(c: {
   const title = `ЖК «${c.name}»${where ? ` ${where}` : ''} — цены и планировки`;
   const from = num(c.priceFrom);
   const count = num(c.offerCount);
-  const own = plain(c.description, 200);
+  const own = plain(c.description, 160);
   const description =
     own ||
     `ЖК «${c.name}»${where ? ` ${where}` : ''}: ${count ? `${groupDigits(count)} ${flatsWord(count)} в продаже` : 'квартиры в продаже'}` +

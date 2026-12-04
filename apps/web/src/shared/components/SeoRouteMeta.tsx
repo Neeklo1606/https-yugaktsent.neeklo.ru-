@@ -180,7 +180,7 @@ function buildMeta(
   }
   if (pathname === '/contacts') {
     return {
-      title: 'Контакты',
+      title: 'Контакты агентства недвижимости в Анапе',
       description: setting(
         cms,
         'contacts_meta_description',
@@ -209,7 +209,7 @@ function buildMeta(
   }
   if (pathname === '/about') {
     return {
-      title: 'О компании',
+      title: `О компании ${siteName} — агентство недвижимости в Анапе`,
       description: `${siteName}, агентство недвижимости в Анапе: подбор новостроек, проверка документов, сопровождение сделки и помощь с ипотекой.`,
     };
   }
@@ -226,7 +226,7 @@ function buildMeta(
   }
   if (pathname === '/cookies') {
     return {
-      title: 'Cookie и аналитика',
+      title: 'Cookie и аналитика на сайте',
       description: `Какие cookie и данные браузера использует сайт ${siteName} и как их отключить.`,
     };
   }
