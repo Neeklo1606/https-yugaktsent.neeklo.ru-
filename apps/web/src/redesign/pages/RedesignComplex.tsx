@@ -18,6 +18,7 @@ import ComplexFlatsByType from '@/redesign/components/ComplexFlatsByType';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { chessLiterals, layoutGroupsFromChessboard, splitBuildingName } from '@/redesign/lib/chessboard-layout';
 import ComplexLocationSection from '@/redesign/components/ComplexLocationSection';
+import ComplexDeclarations from '@/redesign/components/ComplexDeclarations';
 import { complexDataUpdatedAt, formatUpdatedAtRu } from '@/redesign/lib/complex-freshness';
 import type { ChessboardBlockResponse } from '@/redesign/lib/chessboard-api';
 import ChessDebugOverlay from '@/redesign/components/ChessDebugOverlay';
@@ -883,6 +884,10 @@ const RedesignComplex = () => {
                 </div>
               </div>
             </Reveal>
+          ) : null}
+
+          {complex ? (
+            <ComplexDeclarations items={content.declarations} builder={hasDeveloper ? complex.builder : content.builderName} />
           ) : null}
 
           {hasMap ? (

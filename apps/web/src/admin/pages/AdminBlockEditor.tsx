@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ImagePlus, Loader2, Plus, Save, Trash2 } from 'lucide-react';
-import { parseComplexContent } from '@/redesign/lib/complex-content';
+import { declarationsToText, parseComplexContent, parseDeclarationLine } from '@/redesign/lib/complex-content';
 import { apiGet, apiPost, apiPostForm, apiUrl, getAccessToken } from '@/lib/api';
 import { toast } from '@/components/ui/sonner';
 
@@ -73,6 +73,7 @@ export default function AdminBlockEditor() {
     tagline: '',
     highlights: '',
     builderName: '',
+    declarations: '',
   });
   const [newBuilder, setNewBuilder] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -126,6 +127,7 @@ export default function AdminBlockEditor() {
           tagline: c.tagline ?? '',
           highlights: c.highlights.join('\n'),
           builderName: c.builderName ?? '',
+          declarations: declarationsToText(c.declarations),
         };
       })(),
     });
@@ -203,6 +205,11 @@ export default function AdminBlockEditor() {
           tagline: form.tagline.trim() || undefined,
           highlights: form.highlights.split(/\s*\n\s*/).map((v) => v.trim()).filter(Boolean),
           builderName: form.builderName.trim() || undefined,
+          declarations: form.declarations
+            .split('\n')
+            .map(parseDeclarationLine)
+            .filter((x): x is NonNullable<typeof x> => x !== null)
+            .map((x) => ({ label: x.label, url: x.url ?? undefined })),
         },
         ...(form.latitude.trim() && form.longitude.trim()
           ? { latitude: Number(form.latitude.replace(',', '.')), longitude: Number(form.longitude.replace(',', '.')) }
@@ -323,6 +330,17 @@ export default function AdminBlockEditor() {
             value={form.highlights}
             onChange={(e) => setForm((f) => ({ ...f, highlights: e.target.value }))}
           />
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground font-medium" htmlFor="be-decl">Проектные декларации (по одной в строке: «Литер 1 — ссылка на наш.дом.рф»)</label>
+          <textarea
+            id="be-decl"
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm min-h-[70px]"
+            placeholder={'Литер 1 — https://наш.дом.рф/сервисы/каталог-новостроек/объект/12345'}
+            value={form.declarations}
+            onChange={(e) => setForm((f) => ({ ...f, declarations: e.target.value }))}
+          />
+          <p className="mt-1 text-xs text-muted-foreground">Закон о рекламе требует указать, где опубликована декларация. Пока поле пустое, на сайте стоит ссылка на каталог наш.дом.рф.</p>
         </div>
         <div>
           <label className="text-xs text-muted-foreground font-medium" htmlFor="be-builder-name">Застройщик текстом (если нет в списке ниже)</label>

@@ -15,6 +15,7 @@ import {
   DEFAULT_DEMO_NEWS,
   DEFAULT_HOMEPAGE_SITE_SETTINGS,
   DEFAULT_ANALYTICS_SITE_SETTINGS,
+  DEFAULT_COMPANY_LEGAL_SITE_SETTINGS,
   DEFAULT_INTEGRATION_SITE_SETTINGS,
   DEFAULT_SEO_SITE_SETTINGS,
   DEFAULT_SEO_LANDING_SETTINGS,
@@ -82,7 +83,7 @@ export class ContentService implements OnModuleInit {
 
   /** Telegram и др.: строки в БД, правки только из админки (не .env). */
   private async ensureAnalyticsSiteSettings() {
-    for (const row of DEFAULT_ANALYTICS_SITE_SETTINGS) {
+    for (const row of [...DEFAULT_ANALYTICS_SITE_SETTINGS, ...DEFAULT_COMPANY_LEGAL_SITE_SETTINGS]) {
       await this.prisma.siteSetting.upsert({ where: { key: row.key }, update: {}, create: row });
     }
   }

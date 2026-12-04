@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildComplexFaq, parseComplexContent, videoEmbed } from './complex-content';
+import { buildComplexFaq, declarationsToText, parseComplexContent, parseDeclarationLine, videoEmbed } from './complex-content';
 import { buildChessRows, countChessCells, groupChessBuildings, inferSoldGaps, shortChessPrice, splitBuildingName } from './chessboard-layout';
 
 describe('videoEmbed', () => {
@@ -22,6 +22,20 @@ describe('parseComplexContent', () => {
   it('терпит мусор', () => {
     expect(parseComplexContent(null).videos).toEqual([]);
     expect(parseComplexContent({ faq: [{ q: 'a', a: '' }, { q: 'b', a: 'c' }] }).faq).toEqual([{ q: 'b', a: 'c' }]);
+  });
+});
+
+describe('проектные декларации', () => {
+  it('строка админки → подпись и ссылка', () => {
+    expect(parseDeclarationLine('Литер 1 — https://example.ru/obj/1')).toEqual({ label: 'Литер 1', url: 'https://example.ru/obj/1' });
+    expect(parseDeclarationLine('https://example.ru/obj/2')).toEqual({ label: 'Проектная декларация', url: 'https://example.ru/obj/2' });
+    expect(parseDeclarationLine('№ 23-000123')).toEqual({ label: '№ 23-000123', url: null });
+    expect(parseDeclarationLine('   ')).toBeNull();
+  });
+  it('разбор и обратно в текст', () => {
+    const c = parseComplexContent({ declarations: [{ label: 'Литер 1', url: 'https://example.ru/1' }, { label: '', url: 'javascript:x' }, { url: '' }] });
+    expect(c.declarations).toEqual([{ label: 'Литер 1', url: 'https://example.ru/1' }, { label: 'Проектная декларация', url: null }]);
+    expect(declarationsToText(c.declarations)).toBe('Литер 1 — https://example.ru/1\nПроектная декларация');
   });
 });
 

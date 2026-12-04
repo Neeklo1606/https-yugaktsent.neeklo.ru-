@@ -383,6 +383,33 @@ export const DEFAULT_ANALYTICS_SITE_SETTINGS: Array<{
   },
 ];
 
+/** Реквизиты оператора ПД для политики, подвала и «Контактов» (152-ФЗ ст. 18.1, 149-ФЗ ст. 10). */
+export const DEFAULT_COMPANY_LEGAL_SITE_SETTINGS: Array<{
+  key: string;
+  value: string;
+  groupName: string;
+  label: string;
+  fieldType: SiteSettingFieldType;
+  sortOrder: number;
+}> = [
+  {
+    key: 'legal_entity',
+    value: '',
+    groupName: 'company',
+    label: 'Юрлицо полностью, как в ЕГРЮЛ (например, ООО «ЮгАкцент» или ИП Иванов Иван Иванович) — выводится в политике и подвале',
+    fieldType: SiteSettingFieldType.TEXT,
+    sortOrder: 1,
+  },
+  {
+    key: 'legal_address',
+    value: '',
+    groupName: 'company',
+    label: 'Юридический адрес (как в ЕГРЮЛ)',
+    fieldType: SiteSettingFieldType.TEXT,
+    sortOrder: 4,
+  },
+];
+
 /**
  * Обложки — статика с сайта (`apps/web/public/news/covers/`, как в strict-template).
  * Относительные пути: без внешних CDN (часто блокируются).

@@ -67,4 +67,17 @@ describe('sanitizeBlockContent', () => {
       faq: [{ q: 'Вопрос', a: 'Ответ' }],
     });
   });
+  it('декларации: подпись, только http(s)-ссылки', () => {
+    const c = sanitizeBlockContent({
+      declarations: [
+        { label: 'Литер 1', url: 'https://наш.дом.рф/сервисы/каталог-новостроек/объект/123' },
+        { label: '', url: 'javascript:alert(1)' },
+        { label: '№ 23-000123', url: '' },
+      ],
+    });
+    expect(c.declarations).toEqual([
+      { label: 'Литер 1', url: new URL('https://наш.дом.рф/сервисы/каталог-новостроек/объект/123').toString() },
+      { label: '№ 23-000123' },
+    ]);
+  });
 });

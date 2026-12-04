@@ -17,6 +17,8 @@ export type BlockContent = {
   highlights?: string[];
   /** Застройщик текстом, если в справочнике застройщиков его нет */
   builderName?: string;
+  /** Проектные декларации: подпись («Литер 1») и ссылка на наш.дом.рф */
+  declarations?: { label: string; url?: string }[];
 };
 
 const MAX_URLS = 30;
@@ -72,5 +74,17 @@ export function sanitizeBlockContent(raw: unknown): BlockContent {
   }
   const builderName = cleanText(r.builderName, 200);
   if (builderName) out.builderName = builderName;
+  if (Array.isArray(r.declarations)) {
+    const decl = r.declarations
+      .map((x) => {
+        const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+        const url = cleanUrl(o.url);
+        const label = cleanText(o.label, 200);
+        return url ? { label: label || 'Проектная декларация', url } : { label };
+      })
+      .filter((x) => x.label)
+      .slice(0, 30);
+    if (decl.length) out.declarations = decl;
+  }
   return out;
 }

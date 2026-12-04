@@ -11,7 +11,29 @@ export type ComplexContent = {
   tagline: string | null;
   highlights: string[];
   builderName: string | null;
+  /** Проектные декларации (38-ФЗ ст. 28 ч. 7): подпись и ссылка на наш.дом.рф */
+  declarations: ComplexDeclaration[];
 };
+
+export type ComplexDeclaration = { label: string; url: string | null };
+
+/** Каталог новостроек ЕИСЖС — куда ведём, пока у ЖК нет своих ссылок */
+export const NASH_DOM_RF_CATALOG =
+  'https://xn--80az8a.xn--d1aqf.xn--p1ai/%D1%81%D0%B5%D1%80%D0%B2%D0%B8%D1%81%D1%8B/%D0%BA%D0%B0%D1%82%D0%B0%D0%BB%D0%BE%D0%B3-%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D1%80%D0%BE%D0%B5%D0%BA';
+
+/** Строка из админки «Литер 1 — https://наш.дом.рф/…» → { label, url } */
+export function parseDeclarationLine(line: string): ComplexDeclaration | null {
+  const t = line.trim();
+  if (!t) return null;
+  const m = t.match(/https?:\/\/\S+/);
+  const url = m ? m[0] : null;
+  const label = (url ? t.replace(url, '') : t).replace(/^[\s—–:|-]+|[\s—–:|-]+$/g, '').trim();
+  return { label: label || 'Проектная декларация', url };
+}
+
+export function declarationsToText(list: ComplexDeclaration[]): string {
+  return list.map((d) => [d.label, d.url].filter(Boolean).join(' — ')).join('\n');
+}
 
 export const HOUSING_TYPE_LABEL: Record<string, string> = {
   flat: 'Квартиры',
@@ -38,6 +60,13 @@ export function parseComplexContent(raw: unknown): ComplexContent {
     tagline: str(r.tagline),
     highlights: strs(r.highlights).map((x) => x.trim()),
     builderName: str(r.builderName),
+    declarations: Array.isArray(r.declarations)
+      ? r.declarations
+          .map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+          .map((x) => ({ label: String(x.label ?? '').trim(), url: str(x.url) }))
+          .filter((x) => x.label || x.url)
+          .map((x) => ({ label: x.label || 'Проектная декларация', url: x.url && /^https?:\/\//.test(x.url) ? x.url : null }))
+      : [],
   };
 }
 
