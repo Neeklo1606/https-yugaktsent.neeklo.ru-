@@ -20,6 +20,22 @@ const PUBLIC_LISTING_WHERE = {
   status: { in: [ListingStatus.ACTIVE, ListingStatus.RESERVED] as ListingStatus[] },
 };
 
+/** Статические страницы сайта для static-pages.xml (совпадают со списком пререндера сайта) */
+export const STATIC_SITEMAP_PATHS = [
+  '/',
+  '/catalog',
+  '/catalog/apartments',
+  '/map',
+  '/news',
+  '/mortgage',
+  '/contacts',
+  '/about',
+  '/privacy',
+  '/personal-data-consent',
+  '/cookies',
+  '/terms',
+] as const;
+
 @Injectable()
 export class SitemapService {
   private readonly logger = new Logger(SitemapService.name);
@@ -194,25 +210,12 @@ export class SitemapService {
   }
 
   private staticPageUrls(siteUrl: string): SitemapUrlEntry[] {
-    const paths = [
-      '/',
-      '/catalog',
-      '/catalog/apartments',
-      '/catalog/houses',
-      '/catalog/land',
-      '/catalog/commercial',
-      '/map',
-      '/belgorod',
-      '/news',
-      '/mortgage',
-      '/contacts',
-      '/about',
-      '/privacy',
-    ];
-    return paths.map((p) => ({
+    // Только страницы, которые реально есть и отдают 200 со своим заголовком (06.12):
+    // /belgorod — 404 (шаблон другого проекта); /catalog/houses|land|commercial — редиректы на /catalog?type=…
+    return STATIC_SITEMAP_PATHS.map((p) => ({
       loc: `${siteUrl}${p}`,
       changefreq: p === '/' ? 'daily' : 'weekly',
-      priority: p === '/' ? '1.0' : p === '/belgorod' ? '0.75' : '0.7',
+      priority: p === '/' ? '1.0' : '0.7',
     }));
   }
 
