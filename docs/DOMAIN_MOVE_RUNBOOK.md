@@ -53,3 +53,35 @@
 ## 7. Откат
 Вернуть `A NEW` не нужно — достаточно снять редирект `OLD → NEW` в nginx и пересобрать сайт со старым
 `VITE_PUBLIC_SITE_URL`. Копии выкладок — `/root/rollback-web-dist-*`, `/root/rollback-api-dist-*`.
+
+## 8. Подготовка к переезду с 08.12.2026 (проверено 06.12, ничего не менялось)
+
+**Домен не известен.** В настройках сайта почта `info@yugaktsent.ru`, но домен `yugaktsent.ru` **не зарегистрирован**
+(whois 06.12: «No entries found», DNS пустой). Нужно узнать у заказчика точный домен (или зарегистрировать его).
+
+Состояние сервера 06.12: IPv6 у сервера нет → записи AAAA **не нужны**; сертификат есть только на `yugaktsent.neeklo.ru`;
+`/etc/yugaktsent/api.env`: `PUBLIC_SITE_URL=https://yugaktsent.neeklo.ru`, `CORS_ORIGINS=https://yugaktsent.neeklo.ru,http://localhost:5173`.
+
+### Что прислать/сделать заказчику
+| Что | Зачем |
+|---|---|
+| Точное имя домена и доступ к панели Reg.ru (или внести записи самому) | DNS |
+| В DNS: `A  @  31.192.111.33`, `A  www  31.192.111.33`, TTL 300. AAAA и CNAME не нужны. Если на домене почта — MX/TXT не трогать | Сайт на нашем сервере |
+| Ключ Яндекс Карт (JavaScript API + Геокодер), ограниченный `NEW` и `www.NEW` | Карты на новом домене |
+| Доступ к Яндекс Вебмастеру и Search Console (или добавить нас) | Подтверждение, sitemap, «Переезд сайта» |
+| Реквизиты (карточка предприятия) | Подвал и политика; без них выпускать нельзя (К2) |
+
+### Что делаем мы в день переезда (порядок)
+1. `dig +short NEW` и `dig +short www.NEW` → 31.192.111.33.
+2. Бэкап: `cp -a /etc/nginx/sites-enabled/yugaktsent.neeklo.ru.conf /root/nginx-yugaktsent.conf.bak-$(date +%Y%m%d-%H%M%S)`,
+   `cp -a /etc/yugaktsent/api.env /root/api.env.bak-$(date +%Y%m%d-%H%M%S)`.
+3. Сертификат: `certbot certonly --webroot -w /var/www/certbot -d NEW -d www.NEW`.
+4. nginx для `NEW` из шаблона (п. 2), `www.NEW` и `yugaktsent.neeklo.ru` → `301 https://NEW$request_uri`; `nginx -t && systemctl reload nginx`.
+5. **HostCare: у нового домена сразу «Метрика → Выключить»** (иначе через ≤12 ч Метрика снова грузится до согласия).
+6. `api.env`: `PUBLIC_SITE_URL=https://NEW`, `CORS_ORIGINS=https://NEW,https://www.NEW` → `systemctl restart yugaktsent-api`;
+   пересобрать sitemap API (админка «Sitemap» или перезапуск задачи) — `robots.txt` и `sitemap-index.xml` должны указывать на `NEW`.
+7. Сайт: выкладка с `VITE_PUBLIC_SITE_URL=https://NEW` (`deploy-web-remote.sh` с этой переменной) → пререндер пересоберёт
+   canonical, Open Graph, JSON-LD, `sitemap.xml`, `llms.txt`.
+8. Админка «Ключи и подключения»: ключ Карт, коды Вебмастера/Search Console; затем пререндер ещё раз.
+9. Проверка по п. 6 + `curl -sI https://yugaktsent.neeklo.ru/catalog` → 301 на `NEW`; в чистом браузере Метрики нет до «Принять».
+10. Вебмастер: «Переезд сайта» со старого адреса; Search Console: «Изменение адреса» (если старый адрес там подтверждён).
