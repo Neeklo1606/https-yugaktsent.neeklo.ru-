@@ -71,6 +71,7 @@ const Contacts = () => {
     <div className="min-h-screen bg-background">
       <RedesignHeader />
 
+      <main>
       <section className="section-y" aria-labelledby="contacts-title">
         <div className="container-page">
           <p className="text-overline text-muted-foreground">Наш офис</p>
@@ -171,6 +172,7 @@ const Contacts = () => {
       </section>
 
       <LeadHighlightSection source="contacts:selection" />
+      </main>
       <FooterSection reserveMobileNav />
     </div>
   );

@@ -137,6 +137,17 @@ function parseCatalogSort(raw: string | null): CatalogSort {
 /** Сортировка по умолчанию: покупателю важнее цена, чем алфавит (ТЗ v3, 4.3) */
 const DEFAULT_CATALOG_SORT: CatalogSort = 'price_asc';
 
+/** Подписи вариантов сортировки — те же, что в выпадающем списке */
+const CATALOG_SORT_LABELS: Partial<Record<CatalogSort, string>> = {
+  price_asc: 'Сначала дешевле',
+  price_desc: 'Сначала дороже',
+  area_asc: 'Площадь: меньше',
+  area_desc: 'Площадь: больше',
+  created_desc: 'Сначала новые',
+  sales_start_asc: 'Старт продаж',
+  name_asc: 'По названию',
+};
+
 function pluralRu(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
   const m100 = n % 100;
@@ -819,7 +830,8 @@ const RedesignCatalog = () => {
             key={full}
             type="button"
             aria-pressed={flatsMode === flats}
-            aria-label={full}
+            // Видимая подпись («ЖК») входит в доступное имя — так голосовое управление находит кнопку
+            aria-label={full.startsWith(short) ? full : `${short} — ${full.toLowerCase()}`}
             onClick={() => setGroupFlats(flats)}
             className={cn(
               'h-9 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors sm:h-8 sm:px-3',
@@ -1030,8 +1042,11 @@ const RedesignCatalog = () => {
               ) : null}
             </button>
             <Select value={catalogSort} onValueChange={handleSortChange}>
-              <SelectTrigger className="h-11 min-w-0 flex-1 text-[14px] sm:w-[230px] sm:flex-none">
-                <span className="sr-only">Сортировка: </span>
+              {/* У combobox имя берётся только из aria-label; в нём и видимый текст варианта (Lighthouse: button-name, label-in-name) */}
+              <SelectTrigger
+                className="h-11 min-w-0 flex-1 text-[14px] sm:w-[230px] sm:flex-none"
+                aria-label={`Сортировка: ${CATALOG_SORT_LABELS[catalogSort] ?? ''}`.trim()}
+              >
                 <SelectValue placeholder="Сортировка" />
               </SelectTrigger>
               <SelectContent>

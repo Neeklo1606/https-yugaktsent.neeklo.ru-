@@ -125,7 +125,8 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={label}
+                    // Подпись видна рядом со значком; отдельное aria-label — только если оно полнее подписи
+                    aria-label={label === short ? undefined : label}
                     title={label}
                     className="inline-flex h-10 items-center gap-2 rounded-full bg-primary-foreground/10 pl-3 pr-3.5 text-[13px] font-medium text-primary-foreground/85 transition-colors hover:bg-primary-foreground/20 hover:text-primary-foreground"
                   >

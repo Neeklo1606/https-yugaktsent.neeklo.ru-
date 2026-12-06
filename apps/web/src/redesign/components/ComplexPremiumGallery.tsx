@@ -254,8 +254,9 @@ export default function ComplexPremiumGallery({ images, title }: Props) {
                 onClick={() => setLightbox(true)}
                 className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-lg border border-border/60 bg-background/90 px-2 py-1 text-[11px] font-medium backdrop-blur-sm hover:bg-background sm:right-3 sm:top-3 sm:px-2.5 sm:py-1.5 sm:text-xs"
               >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">На весь экран</span>
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                {/* На телефоне подпись скрыта визуально, но остаётся именем кнопки для скринридера */}
+                <span className="sr-only sm:not-sr-only">На весь экран</span>
               </button>
             </>
           ) : null}
