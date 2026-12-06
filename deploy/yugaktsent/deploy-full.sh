@@ -68,6 +68,8 @@ export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-ЮгАкцент}"
 export VITE_DEFAULT_REGION_CODE="${VITE_DEFAULT_REGION_CODE:-anapa}"
 export VITE_IMAGE_PROXY="${VITE_IMAGE_PROXY:-1}"
 export VITE_IMAGE_PROXY_LOCAL="${VITE_IMAGE_PROXY_LOCAL:-1}"
+# Ресайз планировок ССК (/img/<w>/ssk/…): включать =1 только после правки nginx (docs/ops/nginx-2026-12-06-ssk-resize.md)
+export VITE_IMAGE_PROXY_SSK_RESIZE="${VITE_IMAGE_PROXY_SSK_RESIZE:-0}"
 export VITE_ADMIN_DEMO_EDITING="${VITE_ADMIN_DEMO_EDITING:-1}"
 # Пререндер страниц ЖК берёт список из локального API, а не через домен:
 # во время переезда DNS ещё может смотреть на старый сервер.

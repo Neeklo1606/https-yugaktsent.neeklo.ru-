@@ -31,6 +31,13 @@ describe('proxiedImageUrl', () => {
     expect(proxiedImageUrl('https://evil.sskuban.ru.example/upload/a.png', 800)).toBeNull();
   });
 
+  it('с флагом ресайза планировки ССК уменьшаются по ширине (С1)', () => {
+    vi.stubEnv('VITE_IMAGE_PROXY', '1');
+    vi.stubEnv('VITE_IMAGE_PROXY_SSK_RESIZE', '1');
+    expect(proxiedImageUrl('https://bx.sskuban.ru/upload/planers/p/srd_l1.png', 480)).toBe('/img/480/ssk/upload/planers/p/srd_l1.png');
+    expect(proxiedImageUrl('https://bx.sskuban.ru/bitrix/admin/x.php', 480)).toBeNull();
+  });
+
   it('чужие сайты и не картинки не трогаем', () => {
     vi.stubEnv('VITE_IMAGE_PROXY', '1');
     vi.stubEnv('VITE_IMAGE_PROXY_LOCAL', '1');
