@@ -269,6 +269,9 @@ function dropSections(markup, ids) {
 
 const SHELL_DROP_SECTIONS = ['layouts', 'chessboard', 'plans', 'lead', 'similar'];
 
+/** Страницы, текст которых целиком рендерится в HTML через SSR (полные юридические тексты, С2 акта 02.12) */
+const SSR_TEXT_PAGES = new Set(['privacy', 'personal-data-consent', 'cookies', 'terms']);
+
 function preloadHref(tag) {
   return (String(tag || '').match(/\shref="([^"]*)"/) || [])[1]?.replace(/&amp;/g, '&') || null;
 }
@@ -400,6 +403,39 @@ ${body}
  * Стоит в #ssr-shell перед #root — приложение убирает его в том же кадре, когда отрисует страницу.
  * Без картинок: главный элемент — текст, виден сразу с HTML (LCP), поисковик видит текст страницы.
  */
+/**
+ * Разметка каталога (С3 акта 02.12): хлебные крошки и список ЖК со ссылками. id и data-path как у
+ * SeoJsonLd в приложении — после загрузки JS разметка пререндера остаётся и не дублируется.
+ */
+export function catalogJsonLd(siteUrl, complexes) {
+  const graphs = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Главная', item: `${siteUrl}/` },
+        { '@type': 'ListItem', position: 2, name: 'Каталог новостроек', item: `${siteUrl}/catalog` },
+      ],
+    },
+  ];
+  const list = (complexes || []).filter((c) => c?.slug && c?.name);
+  if (list.length) {
+    graphs.push({
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: 'Жилые комплексы',
+      numberOfItems: list.length,
+      itemListElement: list.map((c, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        url: `${siteUrl}/complex/${encodeURIComponent(c.slug)}`,
+        name: c.city ? `ЖК «${c.name}», ${c.city}` : `ЖК «${c.name}»`,
+      })),
+    });
+  }
+  return graphs;
+}
+
 export function apartmentShellHtml({ title, description, price, complexName, complexSlug }) {
   const [name, ...rest] = String(title || '').split(' — ');
   const priceText = rest.join(' — ') || (Number(price) > 0 ? `${Math.round(Number(price)).toLocaleString('ru-RU')} ₽` : 'Цена по запросу');
@@ -785,6 +821,17 @@ async function main() {
     console.warn(`[prerender-seo] Не удалось загрузить список ЖК (${e.message}). Только / и /catalog.`);
   }
 
+  // Каталог записан раньше списка ЖК — дописываем ему разметку сейчас (С3)
+  {
+    const catalogFile = path.join(distDir, 'catalog', 'index.html');
+    if (fs.existsSync(catalogFile)) {
+      const cur = fs.readFileSync(catalogFile, 'utf8');
+      if (!cur.includes('id="lg-seo-jsonld"')) {
+        writeAtomic(catalogFile, injectHead(cur, jsonLdTag(catalogJsonLd(siteUrl, complexes), 'lg-seo-jsonld', '/catalog')));
+      }
+    }
+  }
+
   for (const c of complexes) {
     const cText = ssrMod?.complexSeoText
       ? ssrMod.complexSeoText({ name: c.name, city: c.city, priceFrom: c.priceFrom, offerCount: c.count, description: c.description, brand: siteBrand })
@@ -900,8 +947,13 @@ async function main() {
       contacts: {
         h1: 'Контакты',
         lead: `Офис ${siteBrand} в Анапе. Консультация по подбору новостроек бесплатная.`,
+        // Тот же смысл, что на странице «Контакты» (С2: без JS поисковик видел ~300 знаков)
+        paragraphs: [
+          'Приезжайте в офис: покажем подборку на большом экране, разберём планировки и документы. Консультация бесплатная, записываться заранее не нужно.',
+          `Подбираем квартиры в новостройках ${SERVICE_AREA_GENITIVE}, записываем на показ, помогаем с ипотекой и сопровождаем сделку.`,
+        ],
         facts: contactFacts,
-        links: [['/catalog', 'Новостройки'], ['/mortgage', 'Ипотека']],
+        links: [['/catalog', 'Новостройки'], ['/mortgage', 'Ипотека'], ['/about', 'О компании'], ...complexLinks.slice(0, 16)],
         ld: org,
       },
       mortgage: {
@@ -937,12 +989,17 @@ async function main() {
         ],
       };
       const ld = [crumbs, ...(body.ld ? [body.ld] : [])];
-      const shell = staticShellHtml(body);
-      const html = patchHtmlHead(injectHead(baseHtml, jsonLdTag(ld, 'lg-static-jsonld')), {
+      const head = patchHtmlHead(injectHead(baseHtml, jsonLdTag(ld, 'lg-static-jsonld')), {
         title,
         description,
         canonical: `${siteUrl}/${rel}`,
-      }).replace(/<div id="root">/, (m) => `${shell}\n    ${m}`);
+      });
+      // Юридические страницы — полный текст той же React-страницей (С2); без SSR — короткая оболочка
+      let html = SSR_TEXT_PAGES.has(rel) && ssr ? await withShell(ssr, head, `/${rel}`) : head;
+      if (html === head) {
+        const shell = staticShellHtml(body);
+        html = head.replace(/<div id="root">/, (m) => `${shell}\n    ${m}`);
+      }
       const dir = path.join(distDir, rel);
       fs.mkdirSync(dir, { recursive: true });
       writeAtomic(path.join(dir, 'index.html'), html);

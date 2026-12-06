@@ -12,6 +12,11 @@ import { AuthProvider, type AuthState } from '@/shared/hooks/useAuth';
 import RedesignIndex from '@/redesign/pages/RedesignIndex';
 import RedesignCatalog from '@/redesign/pages/RedesignCatalog';
 import RedesignComplex from '@/redesign/pages/RedesignComplex';
+// Юридические страницы: полный текст в HTML без JS (С2 акта 02.12) — поисковики и нейро-боты видели только заголовок
+import Privacy from '@/pages/Privacy';
+import PersonalDataConsent from '@/pages/PersonalDataConsent';
+import Cookies from '@/pages/Cookies';
+import Terms from '@/pages/Terms';
 
 const noop = async () => {};
 const guestAuth: AuthState = {
@@ -38,6 +43,10 @@ function tree(qc: QueryClient, url: string) {
             <Route path="/" element={<RedesignIndex />} />
             <Route path="/catalog" element={<RedesignCatalog />} />
             <Route path="/complex/:slug" element={<RedesignComplex />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/personal-data-consent" element={<PersonalDataConsent />} />
+            <Route path="/cookies" element={<Cookies />} />
+            <Route path="/terms" element={<Terms />} />
           </Routes>
         </StaticRouter>
       </AuthProvider>
