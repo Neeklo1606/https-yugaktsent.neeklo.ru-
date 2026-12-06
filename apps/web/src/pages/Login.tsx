@@ -10,8 +10,6 @@ import type { UserRole } from '@/shared/types';
 import { TelegramLoginButton } from '@/components/TelegramLoginButton';
 import { apiPost, ApiError } from '@/lib/api';
 import { formatAuthError } from '@/lib/auth-errors';
-import PrivacyConsent from '@/shared/components/forms/PrivacyConsent';
-import { validatePrivacyConsent } from '@/shared/lib/privacy-consent';
 
 const ADMIN_ROLES: UserRole[] = ['admin', 'editor', 'manager', 'agent'];
 
@@ -42,8 +40,6 @@ const Login = () => {
   const [tgCode, setTgCode] = useState('');
   const [tgCodeMessage, setTgCodeMessage] = useState('');
   const [tgCodeLoading, setTgCodeLoading] = useState(false);
-  const [consentAccepted, setConsentAccepted] = useState(false);
-  const [consentError, setConsentError] = useState<string | null>(null);
 
   const target = useMemo(
     () => pickRedirectTarget(location.search, location.state, user?.role ?? null),
@@ -96,12 +92,6 @@ const Login = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const consentErr = validatePrivacyConsent(consentAccepted);
-    if (consentErr) {
-      setConsentError(consentErr);
-      return;
-    }
-    setConsentError(null);
     setError('');
     setSubmitting(true);
     try {
@@ -172,14 +162,8 @@ const Login = () => {
                 </button>
               </div>
             </div>
-            <PrivacyConsent
-              checked={consentAccepted}
-              onCheckedChange={(next) => {
-                setConsentAccepted(next);
-                if (next) setConsentError(null);
-              }}
-              error={consentError}
-            />
+            {/* Согласие на ПД здесь не спрашиваем: вход только для сотрудников, основание — трудовой/ГПХ договор
+                (152-ФЗ ч. 1 ст. 6; Н1 акта 02.12). Лишнее согласие не требуется. */}
             {error && (
               <p className="text-sm text-destructive text-center">{error}</p>
             )}
@@ -187,7 +171,7 @@ const Login = () => {
               type="submit"
               variant="primary"
               className="w-full"
-              disabled={submitting || !consentAccepted}
+              disabled={submitting}
             >
               {submitting ? 'Вход…' : 'Войти'}
             </Button>
