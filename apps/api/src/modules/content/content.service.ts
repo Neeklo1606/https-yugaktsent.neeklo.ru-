@@ -21,6 +21,12 @@ import {
   DEFAULT_SEO_LANDING_SETTINGS,
   INTEGRATIONS_SITE_SETTINGS_GROUP,
 } from './content-defaults';
+import {
+  LEAD_CHANNEL_SETTING_KEYS,
+  LEAD_PROCESSORS_PUBLIC_GROUP,
+  leadProcessorFlags,
+  type LeadChannelSettings,
+} from './lead-processors';
 
 type NavItemTree = NavigationItem & { children: NavItemTree[] };
 
@@ -187,7 +193,45 @@ export class ContentService implements OnModuleInit {
 
   /** Публичный API: без группы integrations (токены и т.д.). */
   async getSettingsPublic() {
-    return this.omitIntegrationsGroup(await this.loadAllSettingsGrouped());
+    const grouped = this.omitIntegrationsGroup(await this.loadAllSettingsGrouped());
+    const flags = await this.leadProcessorFlagsSafe();
+    const now = new Date(0);
+    grouped[LEAD_PROCESSORS_PUBLIC_GROUP] = Object.entries(flags).map(
+      ([key, value], i) =>
+        ({
+          id: -(i + 1),
+          key,
+          value,
+          groupName: LEAD_PROCESSORS_PUBLIC_GROUP,
+          label: key,
+          fieldType: 'TEXT',
+          sortOrder: i,
+          createdAt: now,
+          updatedAt: now,
+        }) as unknown as SiteSetting,
+    );
+    return grouped;
+  }
+
+  /**
+   * Какие каналы получают данные заявок (для политики ПД). Только флаги «1», без значений секретов.
+   * Ошибка чтения не ломает публичные настройки.
+   */
+  private async leadProcessorFlagsSafe(): Promise<Record<string, '1'>> {
+    try {
+      const rows = await this.prisma.siteSetting.findMany({
+        where: { key: { in: [...LEAD_CHANNEL_SETTING_KEYS] } },
+        select: { key: true, value: true },
+      });
+      const s = Object.fromEntries(rows.map((r) => [r.key, r.value ?? ''])) as LeadChannelSettings;
+      const telegramActive =
+        Boolean(s.telegram_bot_token?.trim()) &&
+        (await this.prisma.telegramNotifyRecipient.count({ where: { isActive: true } })) > 0;
+      return leadProcessorFlags(s, telegramActive);
+    } catch (e) {
+      this.logger.warn(`lead processor flags failed: ${e instanceof Error ? e.message : String(e)}`);
+      return {};
+    }
   }
 
   /** Админка: редактор не видит группу integrations. */
@@ -339,6 +383,8 @@ export class ContentService implements OnModuleInit {
     const filtered = data.filter(({ key }) => {
       // JSON экспертов — только через валидируемый PUT /admin/content/experts
       if (key === EXPERTS_SETTING_KEY) return false;
+      // Флаги обработчиков вычисляются, а не хранятся
+      if (key.startsWith('lead_processor_')) return false;
       if (!integrationKeys.has(key)) return true;
       return ctx.requesterRole === 'admin';
     });

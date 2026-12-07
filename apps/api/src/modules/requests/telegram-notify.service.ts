@@ -1564,7 +1564,7 @@ export class TelegramNotifyService implements OnModuleInit {
     return `${this.publicSiteUrl}${url.startsWith('/') ? '' : '/'}${url}`;
   }
 
-  private async resolveRequestObject(row: DbRequest): Promise<{ label: string; url: string | null }> {
+  async resolveRequestObject(row: DbRequest): Promise<{ label: string; url: string | null }> {
     if (row.listingId != null) {
       const listing = await this.prisma.listing.findUnique({
         where: { id: row.listingId },
@@ -1721,7 +1721,7 @@ export class TelegramNotifyService implements OnModuleInit {
     });
   }
 
-  private requestTypeRu(t: RequestType): string {
+  requestTypeRu(t: RequestType): string {
     const map: Record<RequestType, string> = {
       CONSULTATION: 'Консультация',
       MORTGAGE: 'Ипотека',

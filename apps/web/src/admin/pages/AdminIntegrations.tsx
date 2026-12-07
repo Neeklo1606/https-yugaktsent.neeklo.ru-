@@ -6,12 +6,14 @@ import {
   BellRing,
   CheckCircle2,
   Database,
+  MessageCircle,
   Eye,
   EyeOff,
   Globe2,
   Loader2,
   MapPinned,
   Send,
+  Building2,
   Webhook,
   XCircle,
 } from 'lucide-react';
@@ -20,7 +22,9 @@ import { cn } from '@/lib/utils';
 
 type SettingRow = { key: string; value: string };
 type Status = {
-  telegram: { tokenSet: boolean; recipients: number };
+  telegram: { tokenSet: boolean; recipients: number; includePd?: boolean };
+  max?: { tokenSet: boolean; chats: number; enabled: boolean; includePd: boolean };
+  topnlab?: { keySet: boolean; enabled: boolean };
   maps: { keySet: boolean };
   metrika: { id: string | null };
   webmaster: { yandex: boolean; google: boolean };
@@ -29,7 +33,17 @@ type Status = {
 };
 type TestResult = { ok: boolean; error?: string; bot?: string; sent?: number; recipients?: number; status?: number };
 
-type Field = { key: string; label: string; placeholder?: string; secret?: boolean; hint?: string; pattern?: RegExp; patternError?: string };
+type Field = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  secret?: boolean;
+  /** Галочка: значение «1» / «0». */
+  toggle?: boolean;
+  hint?: string;
+  pattern?: RegExp;
+  patternError?: string;
+};
 
 function StatusBadge({ ok, okText = 'Подключено', offText = 'Не настроено' }: { ok: boolean; okText?: string; offText?: string }) {
   return (
@@ -111,10 +125,23 @@ function IntegrationCard({
             const invalid = Boolean(val.trim() && f.pattern && !f.pattern.test(val.trim()));
             return (
               <div key={f.key}>
-                <label htmlFor={`f-${f.key}`} className="mb-1 block text-[13px] font-medium">
-                  {f.label}
-                </label>
-                {f.secret ? (
+                {f.toggle ? (
+                  <label htmlFor={`f-${f.key}`} className="flex cursor-pointer items-start gap-2 text-[13px] font-medium">
+                    <input
+                      id={`f-${f.key}`}
+                      type="checkbox"
+                      checked={val.trim() === '1'}
+                      onChange={(e) => onChange(f.key, e.target.checked ? '1' : '0')}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                    />
+                    <span>{f.label}</span>
+                  </label>
+                ) : (
+                  <label htmlFor={`f-${f.key}`} className="mb-1 block text-[13px] font-medium">
+                    {f.label}
+                  </label>
+                )}
+                {f.toggle ? null : f.secret ? (
                   <SecretInput id={`f-${f.key}`} value={val} onChange={(v) => onChange(f.key, v)} placeholder={f.placeholder} />
                 ) : (
                   <input
@@ -184,7 +211,15 @@ function TestButton({ path, label }: { path: string; label: string }) {
 
 const KEYS = [
   'telegram_bot_token',
+  'telegram_notify_include_pd',
   'lead_webhook_url',
+  'max_bot_token',
+  'max_notify_chat_id',
+  'max_notify_include_pd',
+  'topnlab_appkey',
+  'topnlab_api_url',
+  'topnlab_action',
+  'topnlab_to_number',
   'yandex_metrika_id',
   'yandex_verification',
   'google_site_verification',
@@ -252,7 +287,15 @@ export default function AdminIntegrations() {
           title="Заявки в Telegram"
           description="Бот присылает менеджерам уведомление о каждой заявке. Без этого заявки видны только в разделе «Заявки»."
           badge={<StatusBadge ok={Boolean(st?.telegram.tokenSet && st.telegram.recipients > 0)} okText={`${st?.telegram.recipients ?? 0} получ.`} offText={st?.telegram.tokenSet ? 'Нет получателей' : 'Не настроено'} />}
-          fields={[{ key: 'telegram_bot_token', label: 'Токен бота', secret: true, placeholder: '123456:ABC…', hint: 'Создайте бота у @BotFather и вставьте токен. Затем менеджеры пишут боту /admin.' }]}
+          fields={[
+            { key: 'telegram_bot_token', label: 'Токен бота', secret: true, placeholder: '123456:ABC…', hint: 'Создайте бота у @BotFather и вставьте токен. Затем менеджеры пишут боту /admin.' },
+            {
+              key: 'telegram_notify_include_pd',
+              label: 'Присылать имя и телефон клиента',
+              toggle: true,
+              hint: 'Серверы Telegram за пределами РФ: включайте только после уведомления Роскомнадзора о трансграничной передаче. Без галочки приходит номер заявки и ссылка в админку.',
+            },
+          ]}
           values={values}
           onChange={set}
           footer={
@@ -284,6 +327,71 @@ export default function AdminIntegrations() {
           values={values}
           onChange={set}
           footer={<TestButton path="/admin/integrations/webhook/test" label="Отправить тестовую заявку" />}
+        />
+
+        <IntegrationCard
+          icon={<MessageCircle className="h-5 w-5" />}
+          title="Заявки в MAX"
+          description="Бот в мессенджере MAX присылает уведомление о каждой заявке в рабочий чат. Выключено, пока не заданы токен и chat_id."
+          badge={<StatusBadge ok={Boolean(st?.max?.enabled)} okText={`${st?.max?.chats ?? 0} чат.`} offText={st?.max?.tokenSet ? 'Нет chat_id' : 'Не настроено'} />}
+          fields={[
+            {
+              key: 'max_bot_token',
+              label: 'Токен бота',
+              secret: true,
+              hint: 'business.max.ru → Чат-боты → ⋮ → Настройки → токен. Бот создаётся от имени организации (юрлицо или ИП) после модерации.',
+            },
+            {
+              key: 'max_notify_chat_id',
+              label: 'chat_id чатов',
+              placeholder: '-71234567890, 81234567',
+              pattern: /^\s*-?\d+(\s*[,; ]\s*-?\d+)*\s*$/,
+              patternError: 'Только числа через запятую',
+              hint: 'Добавьте бота в рабочий чат; chat_id приходит в событии bot_added (GET /updates). Несколько — через запятую.',
+            },
+            {
+              key: 'max_notify_include_pd',
+              label: 'Присылать имя и телефон клиента',
+              toggle: true,
+              hint: 'Без галочки приходит номер заявки и ссылка в админку. С галочкой MAX указывается в политике ПД автоматически.',
+            },
+          ]}
+          values={values}
+          onChange={set}
+          footer={<TestButton path="/admin/integrations/max/test" label="Отправить тестовое сообщение" />}
+        />
+
+        <IntegrationCard
+          icon={<Building2 className="h-5 w-5" />}
+          title="CRM TopnLab"
+          description="Каждая заявка создаётся в TopnLab как новое обращение (имя, телефон, объект, комментарий). Выключено, пока не задан ключ."
+          badge={<StatusBadge ok={Boolean(st?.topnlab?.enabled)} />}
+          fields={[
+            {
+              key: 'topnlab_appkey',
+              label: 'Ключ appkey',
+              secret: true,
+              hint: 'Ключ API колл-центра выдаёт поддержка TopnLab по запросу агентства.',
+            },
+            {
+              key: 'topnlab_api_url',
+              label: 'Адрес метода importClient',
+              placeholder: 'https://agencies-p.topnlab.ru/call/main/importClient/',
+              pattern: /^https:\/\/\S+$/,
+              patternError: 'Нужен адрес https://',
+              hint: 'Подтвердите адрес у TopnLab вместе с выдачей ключа.',
+            },
+            { key: 'topnlab_action', label: 'Тип сделки', placeholder: '1', pattern: /^[01]$/, patternError: '1 — продажа, 0 — аренда', hint: '1 — продажа, 0 — аренда.' },
+            {
+              key: 'topnlab_to_number',
+              label: 'Рекламный источник (необязательно)',
+              placeholder: '78000000000',
+              hint: 'Номер из «Настройки системы → Рекламные источники» в TopnLab — тогда заявки помечаются источником «Сайт».',
+            },
+          ]}
+          values={values}
+          onChange={set}
+          footer={<TestButton path="/admin/integrations/topnlab/test" label="Создать тестовую заявку" />}
         />
 
         <IntegrationCard

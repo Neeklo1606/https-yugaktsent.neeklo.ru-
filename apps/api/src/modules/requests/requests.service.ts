@@ -16,8 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { RequestEventsService } from './request-events.service';
 import { assertStatusTransition } from './request-status';
-import { TelegramNotifyService } from './telegram-notify.service';
-import { LeadWebhookService } from './lead-webhook.service';
+import { LeadNotifierService } from './lead-notifier.service';
 import { AttentionRoutingService } from '../crm-notifications/attention-routing.service';
 import { CrmCommunicationService } from '../crm-communication/crm-communication.service';
 
@@ -63,8 +62,7 @@ export class RequestsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly telegramNotify: TelegramNotifyService,
-    private readonly leadWebhook: LeadWebhookService,
+    private readonly leadNotifier: LeadNotifierService,
     private readonly events: RequestEventsService,
     private readonly attention: AttentionRoutingService,
     private readonly attribution: CrmAttributionService,
@@ -126,25 +124,12 @@ export class RequestsService {
       );
     });
 
-    // CRM-вебхук из «Интеграций»: не задерживает ответ посетителю
-    void this.leadWebhook.notifyNewRequest(row).catch(() => undefined);
-
-    if (await this.telegramNotify.isConfigured()) {
-      void (async () => {
-        try {
-          const ok = await this.telegramNotify.notifyNewRequest(row);
-          if (ok) {
-            await this.prisma.request.update({
-              where: { id: row.id },
-              data: { telegramSent: true },
-            });
-          }
-        } catch (e) {
-          this.logger.warn(
-            `Telegram notify failed for request ${row.id}: ${e instanceof Error ? e.message : String(e)}`,
-          );
-        }
-      })();
+    // Дубли заявки во внешние каналы (CRM-вебхук, Telegram, MAX, TopnLab): включённые в «Ключах и
+    // подключениях», параллельно и без ожидания — ответ посетителю не задерживается, сбой канала заявку не ломает
+    try {
+      this.leadNotifier.dispatch(row);
+    } catch (e) {
+      this.logger.warn(`Lead fan-out not started for request ${row.id}: ${e instanceof Error ? e.name : 'error'}`);
     }
 
     // Публичный ответ — только то, что нужно форме: без служебных полей и чужих заявок
