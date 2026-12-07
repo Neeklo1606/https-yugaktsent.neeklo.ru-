@@ -161,7 +161,8 @@ const ApartmentPriceTrust = ({
         </p>
         <p className={cn('mt-1.5 text-[14px]', ppmHidden ? PRICE_ON_REQUEST_CLASS : 'text-muted-foreground')}>{ppmDisplay}</p>
         {updatedLabel ? (
-          <p className="mt-2 text-[12px] text-muted-foreground">
+          // На низких экранах ПК карточка липнет и должна помещаться целиком — второстепенные строки прячем
+          <p className="mt-2 text-[12px] text-muted-foreground lg:[@media(max-height:820px)]:hidden">
             Цена и статус по данным застройщика, обновлено {updatedLabel}
           </p>
         ) : null}
@@ -180,7 +181,7 @@ const ApartmentPriceTrust = ({
       ) : null}
 
       {mortgageMonthly != null ? (
-        <p className="mt-3 text-[13px] text-muted-foreground" title={MORTGAGE_ESTIMATE_DISCLAIMER}>
+        <p className="mt-3 text-[13px] text-muted-foreground lg:[@media(max-height:820px)]:hidden" title={MORTGAGE_ESTIMATE_DISCLAIMER}>
           Ипотека от <span className="font-semibold text-foreground">{formatRubMonthly(mortgageMonthly)}</span>
           <span className="ml-1 text-[12px]">· примерный расчёт</span>
         </p>

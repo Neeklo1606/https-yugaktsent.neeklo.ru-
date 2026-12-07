@@ -8,7 +8,6 @@ import {
   Share2,
   FileText,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import RedesignHeader from '@/redesign/components/RedesignHeader';
 import FooterSection from '@/components/FooterSection';
 import LeadForm from '@/shared/components/LeadForm';
@@ -35,7 +34,7 @@ import {
   type LayoutPeerRow,
 } from '@/redesign/lib/apartment-page-facts';
 import { mapListingDetailToApartmentPage, type ApiListingDetail } from '@/redesign/lib/listing-page-from-api';
-import { formatDisplayPrice } from '@/redesign/lib/display-price';
+import { formatDisplayPrice, isPriceFallbackText, PRICE_ON_REQUEST_CLASS } from '@/redesign/lib/display-price';
 import { cn } from '@/lib/utils';
 import { useFavorites } from '@/shared/hooks/useFavorites';
 import { shareCurrentPage } from '@/lib/share-page';
@@ -500,9 +499,13 @@ const RedesignApartment = () => {
           </div>
         ) : null}
 
-        {/* Первый экран как у ЖК: планировка слева, всё для решения — в карточке справа */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
-          <div className="min-w-0 lg:h-full">
+        {/*
+          С ПК: слева планировка, меню разделов и всё описание, справа — карточка с ценой и кнопками.
+          Карточка липнет под шапкой, пока листают левую колонку, и останавливается перед «Похожими» и заявкой.
+          На телефоне порядок прежний: планировка → карточка → разделы.
+        */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-5 lg:gap-y-0 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:h-[clamp(460px,calc(100vh-190px),680px)]">
             <ApartmentMediaGallery
               planSrc={apt.planImage}
               finishingSrc={apt.finishingImage}
@@ -510,130 +513,133 @@ const RedesignApartment = () => {
               title={`${titleLabel}, ${formatArea(apt.area)}`}
             />
           </div>
-          <ApartmentPriceTrust
-            apartment={apt}
-            complexName={complex.name}
-            complexSlug={complex.slug}
-            buildingName={building.name}
-            address={complex.address}
-            roomLabel={titleLabel}
-            deadline={facts?.deadline ?? building.deadline}
-            subtitle={subtitle}
-            kitchenArea={facts ? facts.kitchenArea : undefined}
-            finishingName={facts?.finishingName ?? null}
-            updatedAt={listingQuery.data?.updatedAt ?? null}
-            actions={[
-              {
-                key: 'fav',
-                icon: <Heart className={cn('w-4 h-4', listingLiked && 'fill-destructive text-destructive')} />,
-                label: listingLiked ? 'В избранном' : 'В избранное',
-                disabled: listingId == null,
-                active: listingLiked,
-                onClick: handleListingFavorite as unknown as () => void,
-              },
-              {
-                key: 'pdf',
-                icon: <FileText className="w-4 h-4" />,
-                label: 'Презентация PDF',
-                href: listingId != null ? `/presentation/listing/${listingId}` : `/presentation/${complex.slug}`,
-              },
-              {
-                key: 'share',
-                icon: <Share2 className="w-4 h-4" />,
-                label: 'Поделиться',
-                onClick: handleShare as unknown as () => void,
-              },
-            ]}
-            cta={
-              <ConversionCTABar
-                layout="stack"
-                context={baseConsultContext}
-                onConsultation={openConsultation}
-                consultationLabel={isSold ? CONVERSION_CTA.consultation : CONVERSION_CTA.viewing}
-              />
-            }
-          />
-        </div>
-
-        <div className="mt-6 mb-8">
-          <ComplexAnchorNav
-            sections={navSections}
-            activeId={activeSection || navSections[0]?.id || ''}
-            onNavigate={scrollToSection}
-            aside={
-              <>
-                <span className="text-[15px] font-bold tabular-nums">{formatDisplayPrice(apt.price)}</span>
-                <Button variant="primary" size="sm" type="button" onClick={() => openConsultation({ ...baseConsultContext, source: `apartment:${apt.id}:nav` })}>
-                  {isSold ? CONVERSION_CTA.consultation : CONVERSION_CTA.viewing}
-                </Button>
-              </>
-            }
-          />
-        </div>
-
-        <div className="space-y-12 sm:space-y-14">
-          <Reveal>
-            <ApartmentCharacteristics
+          {/* p-2/-m-2 — чтобы прокрутка на низких экранах не срезала тень карточки */}
+          <aside
+            aria-label="Цена и запись на просмотр"
+            className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-m-2 lg:max-h-[calc(100vh-88px)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:p-2 lg:scrollbar-hide"
+          >
+            <ApartmentPriceTrust
               apartment={apt}
-              building={building}
-              complex={complex}
-              roomLabel={roomLabel}
-              facts={facts}
+              complexName={complex.name}
+              complexSlug={complex.slug}
+              buildingName={building.name}
+              address={complex.address}
+              roomLabel={titleLabel}
+              deadline={facts?.deadline ?? building.deadline}
+              subtitle={subtitle}
+              kitchenArea={facts ? facts.kitchenArea : undefined}
+              finishingName={facts?.finishingName ?? null}
+              updatedAt={listingQuery.data?.updatedAt ?? null}
+              actions={[
+                {
+                  key: 'fav',
+                  icon: <Heart className={cn('w-4 h-4', listingLiked && 'fill-destructive text-destructive')} />,
+                  label: listingLiked ? 'В избранном' : 'В избранное',
+                  disabled: listingId == null,
+                  active: listingLiked,
+                  onClick: handleListingFavorite as unknown as () => void,
+                },
+                {
+                  key: 'pdf',
+                  icon: <FileText className="w-4 h-4" />,
+                  label: 'Презентация PDF',
+                  href: listingId != null ? `/presentation/listing/${listingId}` : `/presentation/${complex.slug}`,
+                },
+                {
+                  key: 'share',
+                  icon: <Share2 className="w-4 h-4" />,
+                  label: 'Поделиться',
+                  onClick: handleShare as unknown as () => void,
+                },
+              ]}
+              cta={
+                <ConversionCTABar
+                  layout="stack"
+                  context={baseConsultContext}
+                  onConsultation={openConsultation}
+                  consultationLabel={isSold ? CONVERSION_CTA.consultation : CONVERSION_CTA.viewing}
+                />
+              }
             />
-          </Reveal>
+          </aside>
 
-          {/* Описание и карта рядом — как «О комплексе» на странице ЖК */}
-          <Reveal as="section" id="description" className="scroll-mt-36">
-            {sectionHeading(hasCoords ? 'О квартире и расположение' : 'О квартире')}
-            <div className={cn('grid gap-4', hasCoords && 'lg:grid-cols-2')}>
-              <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
-                <p className="text-[15px] leading-relaxed text-muted-foreground">
-                  {/* Этаж — в фактах карточки цены, в описании не повторяем */}
-                  {titleLabel} площадью {formatArea(apt.area)} в ЖК «{complex.name}».
-                  {finishingReal?.toLowerCase() === 'без отделки'
-                    ? ' Без отделки.'
-                    : finishingReal
-                      ? ` Отделка: ${finishingReal.toLowerCase()}.`
-                      : ''}
-                  {kitchenReal ? ` Кухня ${formatArea(kitchenReal)}.` : ''}
-                </p>
-                {complex.description?.trim() && complex.description !== `Жилой комплекс «${complex.name}».` ? (
-                  <p className="mt-4 border-t border-border pt-4 text-[15px] leading-relaxed text-muted-foreground">
-                    {complex.description.replace(/<[^>]+>/g, '').slice(0, 800)}
-                    {complex.description.length > 800 ? '…' : ''}
-                  </p>
-                ) : null}
-                {hasAddress && !hasCoords ? (
-                  <p id="map" className="mt-4 flex items-center gap-2 border-t border-border pt-4 text-sm">
-                    <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="font-medium">{complex.address}</span>
-                  </p>
-                ) : null}
-                <Link
-                  to={`/complex/${complex.slug}`}
-                  className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-                >
-                  Все {unitsWord} в ЖК «{complex.name}» →
-                </Link>
-              </div>
-              {/* Без координат карту рисовать нечем — адрес остаётся строкой в описании (ТЗ v3, 4.6) */}
-              {hasCoords ? (
-                <div id="map" className="scroll-mt-36 flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card">
-                  {hasAddress ? (
-                    <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 text-sm">
-                      <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      <span className="font-medium">{complex.address}</span>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            {/* Без обёртки: sticky держится в пределах всей левой колонки.
+                Цена и кнопка уже в липкой карточке справа — в меню разделов их не дублируем */}
+            <ComplexAnchorNav
+              sections={navSections}
+              activeId={activeSection || navSections[0]?.id || ''}
+              onNavigate={scrollToSection}
+              className="mt-2 mb-8 lg:mt-6"
+            />
+
+            <div className="space-y-12 sm:space-y-14">
+              <Reveal>
+                <ApartmentCharacteristics
+                  apartment={apt}
+                  building={building}
+                  complex={complex}
+                  roomLabel={roomLabel}
+                  facts={facts}
+                />
+              </Reveal>
+
+              {/* Описание и карта рядом — как «О комплексе» на странице ЖК */}
+              <Reveal as="section" id="description" className="scroll-mt-36">
+                {sectionHeading(hasCoords ? 'О квартире и расположение' : 'О квартире')}
+                <div className={cn('grid gap-4', hasCoords && 'lg:grid-cols-2')}>
+                  <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
+                    <p className="text-[15px] leading-relaxed text-muted-foreground">
+                      {/* Этаж — в фактах карточки цены, в описании не повторяем */}
+                      {titleLabel} площадью {formatArea(apt.area)} в ЖК «{complex.name}».
+                      {finishingReal?.toLowerCase() === 'без отделки'
+                        ? ' Без отделки.'
+                        : finishingReal
+                          ? ` Отделка: ${finishingReal.toLowerCase()}.`
+                          : ''}
+                      {kitchenReal ? ` Кухня ${formatArea(kitchenReal)}.` : ''}
+                    </p>
+                    {complex.description?.trim() && complex.description !== `Жилой комплекс «${complex.name}».` ? (
+                      <p className="mt-4 border-t border-border pt-4 text-[15px] leading-relaxed text-muted-foreground">
+                        {complex.description.replace(/<[^>]+>/g, '').slice(0, 800)}
+                        {complex.description.length > 800 ? '…' : ''}
+                      </p>
+                    ) : null}
+                    {hasAddress && !hasCoords ? (
+                      <p id="map" className="mt-4 flex items-center gap-2 border-t border-border pt-4 text-sm">
+                        <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="font-medium">{complex.address}</span>
+                      </p>
+                    ) : null}
+                    <Link
+                      to={`/complex/${complex.slug}`}
+                      className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                    >
+                      Все {unitsWord} в ЖК «{complex.name}» →
+                    </Link>
+                  </div>
+                  {/* Без координат карту рисовать нечем — адрес остаётся строкой в описании (ТЗ v3, 4.6) */}
+                  {hasCoords ? (
+                    <div id="map" className="scroll-mt-36 flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card">
+                      {hasAddress ? (
+                        <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 text-sm">
+                          <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="font-medium">{complex.address}</span>
+                        </div>
+                      ) : null}
+                      <div ref={mapRef} className="min-h-[260px] flex-1 bg-muted" />
                     </div>
                   ) : null}
-                  <div ref={mapRef} className="min-h-[260px] flex-1 bg-muted" />
                 </div>
-              ) : null}
+              </Reveal>
+
+              {/* Вместо одинаковых карточек «Похожие в ЖК» — строки с той же планировкой на других этажах */}
+              <ApartmentSameLayout peers={sameLayoutPeers} />
             </div>
-          </Reveal>
+          </div>
+        </div>
 
-          {/* Вместо одинаковых карточек «Похожие в ЖК» — строки с той же планировкой на других этажах */}
-          <ApartmentSameLayout peers={sameLayoutPeers} />
-
+        <div className="mt-12 space-y-12 sm:mt-14 sm:space-y-14">
           {listingId != null ? (
             <RelatedListingsCarousel
               title="Похожие по цене в других ЖК"
@@ -677,13 +683,30 @@ const RedesignApartment = () => {
         </div>
       </main>
 
-      {/* Один липкий слой снизу: панель действий вместо нижнего меню (ТЗ v3, 4.1) */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+      {/* Один липкий слой снизу: цена и действия вместо нижнего меню (ТЗ v3, 4.1), как на странице ЖК */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
         <ConversionCTABar
           layout="bar"
+          className="mx-auto max-w-[1400px]"
           context={baseConsultContext}
           onConsultation={openConsultation}
           consultationLabel={isSold ? CONVERSION_CTA.consultation : CONVERSION_CTA.viewing}
+          leading={
+            <>
+              <span
+                className={cn(
+                  'truncate text-[15px] font-bold tabular-nums',
+                  isPriceFallbackText(formatDisplayPrice(apt.price)) && PRICE_ON_REQUEST_CLASS,
+                )}
+              >
+                {formatDisplayPrice(apt.price)}
+              </span>
+              <span className="truncate text-[12px] text-muted-foreground">
+                {/* «1-комнатная, 39,4 м²» на 375 px обрезалась — коротко «1-к., 39,4 м²» */}
+                {roomLabel.replace(/-комнатн\S*/i, '-к.')}, {formatArea(apt.area)}
+              </span>
+            </>
+          }
         />
       </div>
 
