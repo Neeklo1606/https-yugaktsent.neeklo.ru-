@@ -22,7 +22,7 @@ export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-ЮгАкцент}"
 export VITE_DEFAULT_REGION_CODE="${VITE_DEFAULT_REGION_CODE:-anapa}"
 export VITE_IMAGE_PROXY=1 VITE_IMAGE_PROXY_LOCAL=1 VITE_ADMIN_DEMO_EDITING=1
 # Ресайз планировок ССК: =1 только после правки nginx (docs/ops/nginx-2026-12-06-ssk-resize.md)
-export VITE_IMAGE_PROXY_SSK_RESIZE="${VITE_IMAGE_PROXY_SSK_RESIZE:-0}"
+export VITE_IMAGE_PROXY_SSK_RESIZE="${VITE_IMAGE_PROXY_SSK_RESIZE:-1}"
 
 cd "$ROOT/packages/shared" && node_modules/.bin/tsc -p .
 cd "$ROOT/apps/web"
