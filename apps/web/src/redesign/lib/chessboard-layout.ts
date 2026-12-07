@@ -49,9 +49,57 @@ export type ChessRow = {
   cells: (ChessboardApartmentCell | null)[];
 };
 
+const MAX_FLOOR = 150;
+
+/**
+ * Этажи, на которые рассчитана планировка, — из имени файла застройщика (ССК и похожие):
+ * `krylova_l1.1_s1_p1_f2-9_n02.png` → 2…9, `cors_l2_s1_p1_f3,5,7_n02.png` → 3, 5, 7,
+ * `…_floor-number2-9_room-number02_…` → 2…9. Нет диапазона или он странный — null.
+ */
+export function planFloors(url: string | null | undefined): number[] | null {
+  if (!url) return null;
+  let base = url.split(/[?#]/)[0].split('/').pop() ?? '';
+  try {
+    base = decodeURIComponent(base);
+  } catch {
+    /* имя как есть */
+  }
+  const spec = base.match(/_f([\d,-]+)_n\d{1,3}\.[a-z0-9]+$/i)?.[1] ?? base.match(/floor-number([\d,-]+)_/i)?.[1];
+  if (!spec) return null;
+  const out = new Set<number>();
+  for (const part of spec.split(',')) {
+    const m = part.match(/^(\d{1,3})(?:-(\d{1,3}))?$/);
+    if (!m) return null;
+    const from = parseInt(m[1], 10);
+    const to = m[2] ? parseInt(m[2], 10) : from;
+    if (from < 1 || to < from || to > MAX_FLOOR) return null;
+    for (let f = from; f <= to; f += 1) out.add(f);
+  }
+  return out.size ? [...out].sort((a, b) => a - b) : null;
+}
+
+/**
+ * Этажи каждого стояка по данным застройщика: этажи квартир из выгрузки плюс этажи, на которые
+ * рассчитаны их планировки. Проданные квартиры из фида исчезают, а планировка оставшихся говорит,
+ * что стояк идёт, например, со 2-го по 9-й этаж — значит, окна 3…9 без квартиры проданы.
+ */
+export function riserFloors(matrix: Pick<ChessboardBuildingMatrix, 'grid' | 'shaftCount'>): Set<number>[] {
+  const out = Array.from({ length: matrix.shaftCount }, () => new Set<number>());
+  for (const row of matrix.grid ?? []) {
+    row.forEach((cell, c) => {
+      const a = cell?.apartment;
+      if (!a || c >= out.length) return;
+      out[c].add(a.floor);
+      for (const f of planFloors(a.planImage) ?? []) out[c].add(f);
+    });
+  }
+  return out;
+}
+
 /**
  * Строки сетки сверху вниз без пропусков: если на этаже нет ни одной квартиры
  * в данных, он всё равно рисуется — пустыми окнами, как в шахматке застройщика.
+ * Сетка тянется и на этажи из планировок (стояк «2–9», а в продаже осталось только на 2-м).
  */
 export function buildChessRows(matrix: ChessboardBuildingMatrix): ChessRow[] {
   const { floors, grid, shaftCount } = matrix;
@@ -64,8 +112,9 @@ export function buildChessRows(matrix: ChessboardBuildingMatrix): ChessRow[] {
       Array.from({ length: shaftCount }, (_, c) => row[c]?.apartment ?? null),
     );
   });
-  const max = Math.max(...floors);
-  const min = Math.min(...floors);
+  const declared = riserFloors(matrix).flatMap((s) => [...s]);
+  const max = Math.max(...floors, ...declared);
+  const min = Math.min(...floors, ...declared);
   const rows: ChessRow[] = [];
   for (let f = max; f >= min; f -= 1) {
     rows.push({ floor: f, cells: byFloor.get(f) ?? Array.from({ length: shaftCount }, () => null) });
@@ -87,34 +136,48 @@ export type ChessCounts = {
 
 /**
  * Фиды ССК (JCAT), ДомКлик и ЦИАН отдают только квартиры в продаже: проданная просто исчезает из
- * выгрузки, а проданные до начала синхронизации мы не видели никогда. Пустое окно считаем проданным,
- * если на его этаже и в его стояке есть хоть одна квартира из фида — значит, квартира там есть.
- * Целиком пустые этажи и стояки остаются «нет в продаже». Ключ — `${floor}:${col}`.
+ * выгрузки, а проданные до начала синхронизации мы не видели никогда. Пустое окно стояка, в котором
+ * есть хоть одна квартира из фида, считаем проданным, если этаж точно жилой:
+ * - на этаже есть квартиры из выгрузки;
+ * - или этаж входит в диапазон планировок дома (`…_f4-18_n01.png`, см. riserFloors) — весь этаж продан;
+ * - или стояк есть и выше, и ниже этого этажа (весь этаж продан — так его показывает и застройщик).
+ * Стояки без единой квартиры и этажи вне секции остаются «нет в продаже».
+ * Ключ — `${floor}:${col}`. `riser` — этажи стояков из riserFloors (без него — только сами квартиры).
  */
-export function inferSoldGaps(rows: ChessRow[], isOutside?: (floor: number, col: number) => boolean): Set<string> {
-  const floorsWithData = new Set<number>();
-  const colsWithData = new Set<number>();
+export function inferSoldGaps(
+  rows: ChessRow[],
+  isOutside?: (floor: number, col: number) => boolean,
+  riser?: Set<number>[],
+): Set<string> {
+  const living = new Set<number>();
+  for (const s of riser ?? []) for (const f of s) living.add(f);
+  const colSpan = new Map<number, { min: number; max: number }>();
   for (const r of rows) {
     r.cells.forEach((cell, i) => {
-      if (cell) {
-        floorsWithData.add(r.floor);
-        colsWithData.add(i);
-      }
+      if (!cell) return;
+      living.add(r.floor);
+      const s = colSpan.get(i);
+      colSpan.set(i, s ? { min: Math.min(s.min, r.floor), max: Math.max(s.max, r.floor) } : { min: r.floor, max: r.floor });
     });
   }
   const out = new Set<string>();
   for (const r of rows) {
-    if (!floorsWithData.has(r.floor)) continue;
     r.cells.forEach((cell, i) => {
-      if (!cell && colsWithData.has(i) && !isOutside?.(r.floor, i)) out.add(`${r.floor}:${i}`);
+      const span = colSpan.get(i);
+      if (cell || !span || isOutside?.(r.floor, i)) return;
+      if (living.has(r.floor) || (r.floor > span.min && r.floor < span.max)) out.add(`${r.floor}:${i}`);
     });
   }
   return out;
 }
 
-export function countChessCells(rows: ChessRow[], isOutside?: (floor: number, col: number) => boolean): ChessCounts {
+export function countChessCells(
+  rows: ChessRow[],
+  isOutside?: (floor: number, col: number) => boolean,
+  riser?: Set<number>[],
+): ChessCounts {
   const c: ChessCounts = { available: 0, reserved: 0, soldOrClosed: 0, sold: 0, closed: 0, total: 0 };
-  const gaps = inferSoldGaps(rows, isOutside);
+  const gaps = inferSoldGaps(rows, isOutside, riser);
   for (const r of rows) {
     for (const [i, cell] of r.cells.entries()) {
       if (!cell && isOutside?.(r.floor, i)) continue;
@@ -221,6 +284,12 @@ export type ChessLiteral = {
   deadline: string | null;
 };
 
+/** Этажи секции: по квартирам и по диапазонам их планировок (секция «2–9», в продаже только 2-й этаж) */
+function floorSpan(m: ChessboardBuildingMatrix): { minFloor: number; maxFloor: number } {
+  const all = [...m.floors, ...riserFloors(m).flatMap((x) => [...x])];
+  return all.length ? { minFloor: Math.min(...all), maxFloor: Math.max(...all) } : { minFloor: 0, maxFloor: 0 };
+}
+
 const freeOf = (m: ChessboardBuildingMatrix) => m.statusCounts.available + m.statusCounts.reserved;
 
 /** Литеры ЖК со сроком сдачи и числом свободных квартир — для фильтра «Дом» */
@@ -266,8 +335,7 @@ export function mergeLiteralMatrix(
           label: splitBuildingName(active.name).section ?? group,
           colStart: 0,
           colCount: active.shaftCount,
-          minFloor: Math.min(...active.floors),
-          maxFloor: Math.max(...active.floors),
+          ...floorSpan(active),
           available: freeOf(active),
           total: active.apartmentCount,
           deadline: deadlineQuarter(active.deadline),
@@ -289,8 +357,7 @@ export function mergeLiteralMatrix(
       label: secLabel,
       colStart: shafts.length,
       colCount: m.shaftCount,
-      minFloor: m.floors.length ? Math.min(...m.floors) : 0,
-      maxFloor: m.floors.length ? Math.max(...m.floors) : 0,
+      ...floorSpan(m),
       available: freeOf(m),
       total: m.apartmentCount,
       deadline: deadlineQuarter(m.deadline),
