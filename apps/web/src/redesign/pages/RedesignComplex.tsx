@@ -86,6 +86,22 @@ const RedesignComplex = () => {
 
   const [chessboardEnabled, setChessboardEnabled] = useState(false);
   const chessboardSectionRef = useRef<HTMLElement | null>(null);
+  /** Первый экран (галерея + карточка с ценой): пока он на виду, цену и кнопку в меню разделов не показываем */
+  const [heroEl, setHeroEl] = useState<HTMLDivElement | null>(null);
+  const [heroInView, setHeroInView] = useState(true);
+  useEffect(() => {
+    if (!heroEl) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setHeroInView(false);
+      return;
+    }
+    // Верхние ~130 px заняты шапкой и меню разделов: карточка под ними уже не видна
+    const io = new IntersectionObserver(([entry]) => setHeroInView(entry.isIntersecting), {
+      rootMargin: '-130px 0px 0px 0px',
+    });
+    io.observe(heroEl);
+    return () => io.disconnect();
+  }, [heroEl]);
 
   const apiBlockQuery = useQuery({
     queryKey: ['block', 'slug', resolvedSlug],
@@ -615,7 +631,7 @@ const RedesignComplex = () => {
         </nav>
 
         {/* Первый экран: галерея + карточка с главным. Раньше — шапка, галерея на всю ширину и колонка 272 px до конца страницы */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div ref={setHeroEl} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="min-w-0 lg:h-full">
             <ComplexPremiumGallery images={complex.images} title={complex.name} />
           </div>
@@ -636,6 +652,8 @@ const RedesignComplex = () => {
             sections={navSections}
             activeId={activeSection || navSections[0]?.id || ''}
             onNavigate={scrollToSection}
+            // Пока видна карточка первого экрана с ценой и кнопкой, в меню их не повторяем — две одинаковые кнопки рядом спорили
+            asideVisible={!heroInView}
             aside={
               <>
                 <span className="text-[15px] font-bold tabular-nums">{priceFromText}</span>
@@ -649,17 +667,25 @@ const RedesignComplex = () => {
         <div className="space-y-12 sm:space-y-14">
           {hasFlatsBlock ? (
             <section ref={chessboardSectionRef} id="flats" className="scroll-mt-36">
-              {dataUpdatedAt ? (
-                <p className="mb-2 text-[13px] text-muted-foreground">
-                  Цены и наличие по данным застройщика · обновлено{' '}
-                  <time dateTime={dataUpdatedAt.toISOString()}>{formatUpdatedAtRu(dataUpdatedAt)}</time>
-                </p>
-              ) : null}
+              {/* Заголовок раздела, под ним одна строка: сколько в продаже и откуда цены. Справа — как показать */}
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-[22px] font-semibold leading-tight tracking-tight lg:text-2xl">{housingType === 'aparthotel' ? 'Апартаменты и цены' : 'Квартиры и цены'}</h2>
-                  {listingsTotal > 0 ? (
-                    <p className="mt-1 text-[14px] text-muted-foreground">{listingsTotal.toLocaleString('ru-RU')} в продаже{dataUpdatedAt ? '' : ' · цены застройщика'}</p>
+                  {listingsTotal > 0 || dataUpdatedAt ? (
+                    <p className="mt-1 text-[14px] text-muted-foreground">
+                      {listingsTotal > 0 ? (
+                        <span className="font-medium text-foreground">{listingsTotal.toLocaleString('ru-RU')} в продаже</span>
+                      ) : null}
+                      {listingsTotal > 0 ? ' · ' : null}
+                      {dataUpdatedAt ? (
+                        <>
+                          цены и наличие от застройщика, обновлено{' '}
+                          <time dateTime={dataUpdatedAt.toISOString()}>{formatUpdatedAtRu(dataUpdatedAt)}</time>
+                        </>
+                      ) : (
+                        'цены застройщика'
+                      )}
+                    </p>
                   ) : null}
                 </div>
                 {flatsTabs.length > 1 ? (
@@ -962,7 +988,8 @@ const RedesignComplex = () => {
         </div>
       </main>
 
-      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm px-3 py-2.5 lg:hidden safe-area-pb">
+      {/* safe-area-pb в стилях не было — на iPhone панель уходила под полоску «домой» */}
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
         <div className="flex items-center gap-3 max-w-[1400px] mx-auto">
           <div className="min-w-0 flex-1 leading-tight">
             <p className="whitespace-nowrap text-[15px] font-bold tabular-nums">

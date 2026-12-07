@@ -23,6 +23,8 @@ type Props = {
   /** Show phone button (default true) */
   showPhone?: boolean;
   onConsultation: (ctx: ConsultationContext) => void;
+  /** Только для bar: слева от кнопок — цена и коротко об объекте (как в нижней панели ЖК) */
+  leading?: ReactNode;
 };
 
 function consultationLabelContent(
@@ -53,6 +55,7 @@ const ConversionCTABar = ({
   consultationLabel,
   showPhone = true,
   onConsultation,
+  leading,
 }: Props) => {
   const { handlePhoneClick, isAvailable } = usePhoneAction();
   const { data: settings } = useSiteSettings();
@@ -85,8 +88,23 @@ const ConversionCTABar = ({
   if (layout === 'bar') {
     return (
       <div className={cn('flex items-stretch gap-2', className)}>
-        <Button type="button" variant="primary" className="min-w-0 flex-1" disabled={disabled} onClick={() => openConsult(context)}>
-          <span className="truncate">{consultLabel}</span>
+        {leading ? <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">{leading}</div> : null}
+        <Button
+          type="button"
+          variant="primary"
+          className={cn('min-w-0', leading ? 'shrink-0 px-4' : 'flex-1')}
+          disabled={disabled}
+          onClick={() => openConsult(context)}
+        >
+          {leading && consultLabel === CONVERSION_CTA.viewing ? (
+            // Рядом с ценой на 375 px полная подпись не помещается
+            <>
+              <span className="min-[480px]:hidden">Записаться</span>
+              <span className="hidden min-[480px]:inline">{consultLabel}</span>
+            </>
+          ) : (
+            <span className="truncate">{consultLabel}</span>
+          )}
         </Button>
         {showPhone ? (
           <Button
