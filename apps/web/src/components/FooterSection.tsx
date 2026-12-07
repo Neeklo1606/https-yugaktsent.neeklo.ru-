@@ -68,6 +68,9 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
   const maxUrl = settingOptional(s, 'max_url');
   const inn = settingOptional(s, 'inn');
   const ogrn = settingOptional(s, 'ogrn');
+  const legalEntity = settingOptional(s, 'legal_entity');
+  /** ОГРНИП — 15 цифр, ОГРН юрлица — 13 */
+  const ogrnLabel = ogrn && ogrn.replace(/\D/g, '').length === 15 ? 'ОГРНИП' : 'ОГРН';
 
   /** Каналы связи: рисуем только заполненные, иконка в никуда хуже отсутствующей */
   const SOCIAL_LINKS = [
@@ -203,8 +206,9 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
         <div className="container-page flex flex-col gap-2 py-4 text-xs leading-relaxed text-primary-foreground/70 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
           <p>
             © {copyrightYear} {shortName}
+            {legalEntity ? ` · ${legalEntity}` : ''}
             {inn ? ` · ИНН ${inn}` : ''}
-            {ogrn ? ` · ОГРН ${ogrn}` : ''}
+            {ogrn ? ` · ${ogrnLabel} ${ogrn}` : ''}
           </p>
           <p className="max-w-[560px] sm:text-right">
             {typo('Информация на сайте не является публичной офертой. Цены и наличие уточняйте у менеджера.')}

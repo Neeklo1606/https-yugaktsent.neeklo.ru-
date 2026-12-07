@@ -77,7 +77,7 @@ const defaultHomeContent: PageContent = {
       ],
     } },
     { id: 'home-news', type: 'latest_news', label: 'Последние новости', position: 10, is_active: true, settings: { title: 'Последние новости' } },
-    { id: 'home-contacts', type: 'contacts', label: 'Контакты', position: 11, is_active: true, settings: { title: 'Свяжитесь с нами', phone1: '+7 (4) 333 44 11', phone2: '+7 (4) 333 66 12', email: 'info@yugaktsent.ru', address: 'Анапа', socials: ['VK', 'TG', 'YT', 'OK'] } },
+    { id: 'home-contacts', type: 'contacts', label: 'Контакты', position: 11, is_active: true, settings: { title: 'Свяжитесь с нами', phone1: '+7 (4) 333 44 11', phone2: '+7 (4) 333 66 12', email: 'ug.akcent@gmail.com', address: 'Анапа', socials: ['VK', 'TG', 'YT', 'OK'] } },
     { id: 'home-footer', type: 'footer', label: 'Подвал', position: 12, is_active: true, settings: { columns: [
       { title: 'Покупка', items: ['Новостройки', 'Вторичка', 'Коттеджи', 'Участки', 'Коммерция'] },
       { title: 'Аренда', items: ['Квартиры', 'Дома', 'Офисы', 'Склады', 'Помещения'] },

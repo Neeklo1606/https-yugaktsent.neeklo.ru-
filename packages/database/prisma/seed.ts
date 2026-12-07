@@ -97,7 +97,7 @@ async function main() {
     { key: 'copyright_year', value: '2026', groupName: 'company', label: 'Год в copyright', fieldType: 'TEXT' as const, sortOrder: 3 },
     { key: 'phone_main', value: '+7 (904) 539-34-34', groupName: 'contacts', label: 'Основной телефон', fieldType: 'PHONE' as const, sortOrder: 0 },
     { key: 'phone_secondary', value: '', groupName: 'contacts', label: 'Дополнительный телефон', fieldType: 'PHONE' as const, sortOrder: 1 },
-    { key: 'email', value: 'info@yugaktsent.ru', groupName: 'contacts', label: 'Email', fieldType: 'EMAIL' as const, sortOrder: 2 },
+    { key: 'email', value: 'ug.akcent@gmail.com', groupName: 'contacts', label: 'Email', fieldType: 'EMAIL' as const, sortOrder: 2 },
     { key: 'address', value: '', groupName: 'contacts', label: 'Адрес офиса', fieldType: 'TEXTAREA' as const, sortOrder: 3 },
     { key: 'work_hours', value: 'Пн-Пт 9:00-18:00', groupName: 'contacts', label: 'Часы работы', fieldType: 'TEXT' as const, sortOrder: 4 },
     { key: 'telegram_url', value: '', groupName: 'social', label: 'Telegram', fieldType: 'URL' as const, sortOrder: 0 },

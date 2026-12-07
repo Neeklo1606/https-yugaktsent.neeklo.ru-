@@ -298,7 +298,7 @@ export const DEFAULT_INTEGRATION_SITE_SETTINGS: Array<{
   },
   {
     key: 'contacts_email',
-    value: 'info@yugaktsent.ru',
+    value: 'ug.akcent@gmail.com',
     groupName: INTEGRATIONS_SITE_SETTINGS_GROUP,
     label: 'Контакты бота: Email',
     fieldType: SiteSettingFieldType.TEXT,

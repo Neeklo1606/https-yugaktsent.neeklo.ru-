@@ -306,7 +306,7 @@ export class ContentService implements OnModuleInit {
 
     return {
       phone: phoneMain?.value?.trim() || '',
-      email: email?.value?.trim() || 'info@yugaktsent.ru',
+      email: email?.value?.trim() || 'ug.akcent@gmail.com',
       address: address?.value?.trim() || '',
       workHours: workHours?.value?.trim() || 'пн–пт 9:00–18:00',
       siteUrl: (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru'),
