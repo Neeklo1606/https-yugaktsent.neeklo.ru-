@@ -39,6 +39,8 @@ type PublicBlockDetail = BlockPublicDetailPayload & {
   _count: { listings: number };
   listingPriceMin: number | null;
   listingPriceMax: number | null;
+  /** Когда синхронизация последний раз записала квартиры ЖК (для «обновлено …» на сайте) */
+  lastSyncedAt: Date | null;
 };
 
 function intersectBlockIdFilter(current: Prisma.BlockWhereInput['id'], ids: number[]): number[] {
@@ -1021,9 +1023,15 @@ export class BlocksService {
   }
 
   private async enrichPublicBlockDetail(block: BlockPublicDetailPayload): Promise<PublicBlockDetail> {
-    const [prices, counts] = await Promise.all([
+    const [prices, counts, fresh] = await Promise.all([
       this.listingPriceBoundsByBlockIds([block.id]),
       this.listingActiveCountByBlockIds([block.id]),
+      // Синхронизация фидов перезаписывает каждую квартиру в продаже — её updatedAt и есть дата сверки
+      // с застройщиком. updatedAt самого ЖК меняется редко и показывал на сайте даты недельной давности.
+      this.prisma.listing.aggregate({
+        where: { blockId: block.id, status: 'ACTIVE' },
+        _max: { updatedAt: true },
+      }),
     ]);
     const p = prices.get(block.id);
     return {
@@ -1031,6 +1039,7 @@ export class BlocksService {
       _count: { listings: counts.get(block.id) ?? 0 },
       listingPriceMin: p?.min ?? null,
       listingPriceMax: p?.max ?? null,
+      lastSyncedAt: fresh._max.updatedAt ?? null,
     };
   }
 
