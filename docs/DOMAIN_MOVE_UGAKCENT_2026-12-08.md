@@ -26,7 +26,11 @@
 ## Наши шаги после того, как `dig +short www.ugakcent.ru` = 31.192.111.33
 1. Бэкап конфига nginx и `/etc/yugaktsent/api.env`.
 2. `certbot certonly --webroot -w /var/www/certbot -d ugakcent.ru -d www.ugakcent.ru`.
-3. nginx: server для `www.ugakcent.ru` из шаблона; `ugakcent.ru` и `yugaktsent.neeklo.ru` → 301; редиректы `/aboutcompany`, `/policy`.
+3. nginx: **не ставить шаблон поверх живого конфига** — живой файл содержит строки панели HostCare
+   (`include /etc/nginx/snippets/hostcare-verify.conf`, `proxy_set_header Accept-Encoding $hc_upstream_ae`, `charset …`),
+   которых нет в шаблоне (сверено 08.12). Новый конфиг = копия живого `yugaktsent.neeklo.ru.conf` с заменой домена и пути сертификата
+   + блоки 301 для `ugakcent.ru` и `yugaktsent.neeklo.ru` (как генерирует `install-nginx.sh` с `REDIRECT_DOMAINS`)
+   + `location = /aboutcompany` и `/policy` из шаблона; старый файл убрать из `sites-enabled` (там тот же `listen 127.0.0.1:8099`).
 4. **HostCare: у нового домена сразу выключить Метрику.**
 5. `api.env`: `PUBLIC_SITE_URL=https://www.ugakcent.ru`, `CORS_ORIGINS=https://www.ugakcent.ru,https://ugakcent.ru` → рестарт API, пересборка sitemap.
 6. Сайт: `VITE_PUBLIC_SITE_URL=https://www.ugakcent.ru bash deploy/yugaktsent/scripts/deploy-web-remote.sh`.
