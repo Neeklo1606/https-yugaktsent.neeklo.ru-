@@ -17,6 +17,7 @@ import {
   inferSoldGaps,
   deadlineQuarter,
   mergeLiteralMatrix,
+  riserFloors,
   shortChessPrice,
   shortRooms,
 } from '@/redesign/lib/chessboard-layout';
@@ -135,8 +136,10 @@ const Chessboard = ({ boards, activeBuildingId, onBuildingChange, roomFilter = n
     },
     [sectionsList],
   );
-  const counts = useMemo(() => countChessCells(rows, isOutside), [rows, isOutside]);
-  const soldGaps = useMemo(() => inferSoldGaps(rows, isOutside), [rows, isOutside]);
+  /** Этажи стояков по квартирам и диапазонам их планировок — для «продана» на целиком проданных этажах */
+  const risers = useMemo(() => (matrix ? riserFloors(matrix) : []), [matrix]);
+  const counts = useMemo(() => countChessCells(rows, isOutside, risers), [rows, isOutside, risers]);
+  const soldGaps = useMemo(() => inferSoldGaps(rows, isOutside, risers), [rows, isOutside, risers]);
   const secOfCol = useCallback(
     (col: number) => sectionsList.find((x) => col >= x.colStart && col < x.colStart + x.colCount) ?? null,
     [sectionsList],

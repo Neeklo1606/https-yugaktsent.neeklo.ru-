@@ -76,8 +76,9 @@ describe('chessboard-layout', () => {
     } as never);
     expect(rows.map((r) => r.floor)).toEqual([5, 4, 3, 2]);
     expect(countChessCells(rows)).toMatchObject({ available: 2, reserved: 0, soldOrClosed: 6, total: 8 });
-    // Стояк 2 пуст целиком, этажи 3–4 пусты целиком — это «нет в продаже», а не проданные
-    expect(countChessCells(rows)).toMatchObject({ sold: 0, closed: 6 });
+    // Стояк 2 пуст целиком — «нет в продаже». Этажи 3–4 пусты целиком, но стояк 1 есть и выше, и ниже:
+    // этаж продан целиком (фиды отдают только квартиры в продаже)
+    expect(countChessCells(rows)).toMatchObject({ sold: 2, closed: 4 });
   });
   it('пустое окно жилого этажа и стояка — продано (фид отдаёт только квартиры в продаже)', () => {
     const apt = (id: string, floor: number) => ({
