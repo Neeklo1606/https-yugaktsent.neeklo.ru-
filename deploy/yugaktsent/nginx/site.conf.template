@@ -240,6 +240,10 @@ server {
         add_header Cache-Control "public, max-age=604800";
     }
 
+    # Адреса старого сайта заказчика на Tilda (www.ugakcent.ru) → новые страницы (08.12.2026)
+    location = /aboutcompany { return 301 /about; }
+    location = /policy { return 301 /privacy; }
+
     # Маршруты приложения (11.11.2026): пререндер → spa.html; неизвестный адрес → 404.html с кодом 404
     location ~ "^/(apartment|listing|complex|news|experts|presentation|admin|catalog|map|favorites|login|contacts|about|privacy|personal-data-consent|terms|cookies|mortgage|compare|account|selection|selections|agency|register|forgot-password|reset-password|profile)(/|$)" {
         root /var/www/yugaktsent-lg/apps/web/dist;

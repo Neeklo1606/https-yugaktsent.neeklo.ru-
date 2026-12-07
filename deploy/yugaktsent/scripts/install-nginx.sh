@@ -7,6 +7,11 @@
 # сертификат через certbot --webroot, затем ставит полный конфиг.
 #
 # Usage: SITE_DOMAIN=yugaktsent.neeklo.ru [CERTBOT_EMAIL=...] bash deploy/yugaktsent/scripts/install-nginx.sh
+#
+# Переезд домена: REDIRECT_DOMAINS="ugakcent.ru yugaktsent.neeklo.ru" — эти домены отдают 301 на
+# https://SITE_DOMAIN$request_uri. Сертификат берётся из /etc/letsencrypt/live/<домен>, если он есть,
+# иначе — общий сертификат SITE_DOMAIN (выпустите его с -d SITE_DOMAIN -d <домен>). Старый конфиг
+# /etc/nginx/sites-enabled/<домен>.conf отключается: в нём тот же внутренний server 127.0.0.1:8099.
 set -euo pipefail
 
 DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
@@ -29,7 +34,7 @@ if [ ! -f "$CERT" ]; then
 server {
     listen 80;
     listen [::]:80;
-    server_name ${SITE_DOMAIN};
+    server_name ${SITE_DOMAIN} ${REDIRECT_DOMAINS:-};
     location /.well-known/acme-challenge/ { root /var/www/certbot; }
     location / { return 503; }
 }
@@ -40,11 +45,45 @@ EOF
     echo "ERROR: задайте CERTBOT_EMAIL для выпуска сертификата (DNS A-запись должна уже указывать на этот сервер)"
     exit 1
   fi
-  certbot certonly --webroot -w /var/www/certbot -d "$SITE_DOMAIN" \
+  # Домены из REDIRECT_DOMAINS без своего сертификата входят в общий (A-записи уже на этом сервере)
+  extra_d=()
+  for d in ${REDIRECT_DOMAINS:-}; do
+    [ -f "/etc/letsencrypt/live/$d/fullchain.pem" ] || extra_d+=(-d "$d")
+  done
+  certbot certonly --webroot -w /var/www/certbot -d "$SITE_DOMAIN" "${extra_d[@]}" \
     --email "$CERTBOT_EMAIL" --agree-tos --non-interactive
 fi
 
 sed "s/__DOMAIN__/${SITE_DOMAIN}/g" "$SRC/site.conf.template" > "$SITE_CONF"
+for d in ${REDIRECT_DOMAINS:-}; do
+  [ "$d" = "$SITE_DOMAIN" ] && continue
+  cert_dir="/etc/letsencrypt/live/$d"
+  [ -f "$cert_dir/fullchain.pem" ] || cert_dir="/etc/letsencrypt/live/${SITE_DOMAIN}"
+  if [ -e "/etc/nginx/sites-enabled/$d.conf" ]; then
+    mv "/etc/nginx/sites-enabled/$d.conf" "/root/nginx-$d.conf.disabled-$(date +%Y%m%d-%H%M%S)"
+  fi
+  cat >> "$SITE_CONF" <<REDIR
+
+# 301 со старого/второго адреса $d → https://${SITE_DOMAIN} (install-nginx.sh, REDIRECT_DOMAINS)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $d;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://${SITE_DOMAIN}\$request_uri; }
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name $d;
+    ssl_certificate     $cert_dir/fullchain.pem;
+    ssl_certificate_key $cert_dir/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    location / { return 301 https://${SITE_DOMAIN}\$request_uri; }
+}
+REDIR
+done
 ln -sf "$SITE_CONF" "$SITE_LINK"
 nginx -t && systemctl reload nginx
 echo "nginx: $SITE_CONF установлен"
