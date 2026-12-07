@@ -59,7 +59,7 @@ for d in ${REDIRECT_DOMAINS:-}; do
   [ "$d" = "$SITE_DOMAIN" ] && continue
   cert_dir="/etc/letsencrypt/live/$d"
   [ -f "$cert_dir/fullchain.pem" ] || cert_dir="/etc/letsencrypt/live/${SITE_DOMAIN}"
-  if [ -e "/etc/nginx/sites-enabled/$d.conf" ]; then
+  if [ -e "/etc/nginx/sites-enabled/$d.conf" ] || [ -L "/etc/nginx/sites-enabled/$d.conf" ]; then
     mv "/etc/nginx/sites-enabled/$d.conf" "/root/nginx-$d.conf.disabled-$(date +%Y%m%d-%H%M%S)"
   fi
   cat >> "$SITE_CONF" <<REDIR
