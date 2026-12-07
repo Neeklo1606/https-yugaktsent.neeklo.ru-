@@ -56,3 +56,30 @@ describe('Метрика и Яндекс Карты в юридических с
     expect(text).not.toMatch(/не использует рекламные cookie и счётчики аналитики/);
   });
 });
+
+describe('Каналы заявок в политике ПД', () => {
+  beforeEach(() => {
+    settings.current = new Map();
+  });
+
+  it('без включённых каналов: нет CRM и мессенджеров, трансграничной передачи нет', () => {
+    renderPage(Privacy);
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/TopnLab|мессенджере MAX|мессенджере Telegram/);
+    expect(text).toMatch(/Трансграничная передача персональных данных не осуществляется/);
+  });
+
+  it('включены TopnLab, MAX и Telegram с ПД — все перечислены, трансграничная передача описана', () => {
+    settings.current = new Map([
+      ['lead_processor_topnlab', '1'],
+      ['lead_processor_max', '1'],
+      ['lead_processor_telegram', '1'],
+    ]);
+    renderPage(Privacy);
+    const text = document.body.textContent ?? '';
+    expect(text).toMatch(/CRM-систему TopnLab/);
+    expect(text).toMatch(/мессенджере MAX/);
+    expect(text).toMatch(/трансграничная передача персональных данных/);
+    expect(text).not.toMatch(/Трансграничная передача персональных данных не осуществляется/);
+  });
+});

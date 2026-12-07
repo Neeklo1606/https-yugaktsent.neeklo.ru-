@@ -25,6 +25,7 @@ import { RequestsAdminMetaController } from './requests-admin-meta.controller';
 import { ResponseVelocityService } from './response-velocity.service';
 import { TelegramNotifyService } from './telegram-notify.service';
 import { LeadWebhookService } from './lead-webhook.service';
+import { LeadNotifierService } from './lead-notifier.service';
 import { IntegrationsAdminController } from './integrations-admin.controller';
 import { CRM_SNAPSHOT_QUEUE } from '../crm-snapshot/crm-snapshot.constants';
 import { CrmSnapshotService } from '../crm-snapshot/crm-snapshot.service';
@@ -52,6 +53,7 @@ import { CrmSnapshotSchedulerService } from '../crm-snapshot/crm-snapshot-schedu
   ],
   providers: [
     LeadWebhookService,
+    LeadNotifierService,
     RequestsService,
     RequestEventsService,
     RequestSlaService,

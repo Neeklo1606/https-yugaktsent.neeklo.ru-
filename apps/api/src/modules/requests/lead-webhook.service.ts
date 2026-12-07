@@ -69,11 +69,18 @@ export class LeadWebhookService {
     };
   }
 
-  async notifyNewRequest(row: DbRequest): Promise<void> {
+  /** Для общей рассылки по каналам: бросает ошибку, если вебхук не принял заявку (лог — у вызывающего). */
+  async deliver(row: DbRequest): Promise<void> {
     const url = await this.getUrl();
     if (!url) return;
     const r = await this.post(url, this.payload(row));
-    if (!r.ok) this.logger.warn(`Lead webhook failed for request ${row.id}: ${r.error ?? r.status}`);
+    if (!r.ok) throw new Error(r.status ? `HTTP ${r.status}` : 'недоступен');
+  }
+
+  async notifyNewRequest(row: DbRequest): Promise<void> {
+    await this.deliver(row).catch((e) =>
+      this.logger.warn(`Lead webhook failed for request ${row.id}: ${e instanceof Error ? e.message : String(e)}`),
+    );
   }
 
   async sendTest(): Promise<{ ok: boolean; status?: number; error?: string }> {
