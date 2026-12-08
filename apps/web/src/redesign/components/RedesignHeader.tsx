@@ -156,14 +156,15 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
                 <a
                   href={telHref(phoneMain)}
                   aria-label={`Позвонить ${phoneMain}`}
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary xl:hidden"
+                  className="press flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary xl:hidden"
                 >
                   <Phone className="h-[18px] w-[18px]" />
                 </a>
               </>
             ) : null}
 
-            <FavoritesHeaderLink />
+            {/* На телефоне «Избранное» есть в нижнем меню — в шапке второй раз не нужно */}
+            <FavoritesHeaderLink className={mobileTabBar ? 'hidden lg:flex' : 'flex'} />
 
             {/* Соцсети помещаются рядом с меню, городом, телефоном и кнопкой только с 1536 px; ниже они в подвале и мобильном меню */}
             <div className="hidden items-center gap-1 2xl:flex">{socials}</div>
@@ -183,7 +184,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
               aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex h-11 w-11 items-center justify-center rounded-xl transition-colors hover:bg-muted lg:hidden"
+              className="-mr-1.5 flex h-11 w-11 items-center justify-center rounded-xl transition-colors hover:bg-muted lg:hidden"
             >
               {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -196,11 +197,11 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
           <button
             type="button"
             aria-label="Закрыть меню"
-            className="absolute inset-0 bg-foreground/30"
+            className="absolute inset-0 bg-foreground/30 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
             onClick={() => setMenuOpen(false)}
           />
           <nav
-            className="absolute inset-x-0 top-0 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-background px-4 pb-6 pt-3 shadow-lg"
+            className="absolute inset-x-0 top-0 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-border bg-background px-4 pb-6 pt-3 shadow-lg animate-in fade-in-0 slide-in-from-top-2 duration-200 motion-reduce:animate-none"
             aria-label="Мобильное меню"
           >
             <HeaderCitySwitch variant="mobile" />
@@ -210,7 +211,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
                   key={item.href}
                   to={item.href}
                   className={cn(
-                    'flex min-h-[52px] items-center rounded-xl px-4 text-[17px] font-medium transition-colors',
+                    'press flex min-h-[52px] items-center rounded-xl px-4 text-[17px] font-medium transition-colors',
                     isActive(item) ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted',
                   )}
                 >
@@ -242,7 +243,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
 
             {filledSocials.length > 0 ? (
               <div className="mt-5 border-t border-border pt-4">
-                <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="mb-2 px-1 text-[13px] font-medium text-muted-foreground">
                   Мы в соцсетях
                 </p>
                 <div className="flex flex-col">
@@ -280,14 +281,14 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
 
 export default RedesignHeader;
 
-function FavoritesHeaderLink() {
+function FavoritesHeaderLink({ className }: { className?: string }) {
   const { count } = useFavorites();
   return (
     <Link
       to="/favorites"
       aria-label={count > 0 ? `Избранное: ${count}` : 'Избранное'}
       title="Избранное"
-      className="flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary"
+      className={cn('press h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary lg:h-10 lg:w-10', className)}
     >
       <FavoritesBadgeIcon />
     </Link>

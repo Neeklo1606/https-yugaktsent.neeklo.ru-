@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Check, Youtube } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Youtube } from 'lucide-react';
+import Reveal from '@/shared/components/Reveal';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
 import { btnClass } from '@/redesign/lib/button-styles';
@@ -10,8 +11,15 @@ import { prefetchHandlers } from '@/shared/lib/route-prefetch';
 import LazyYouTube from '@/shared/components/LazyYouTube';
 import { youTubeVideoId } from '@/shared/lib/youtube';
 
-/** Без цифр: годы, сделки и отзывы появятся, только когда их подтвердит заказчик */
-const PROOFS = ['Проверяем документы застройщика до задатка', 'Подбираем ипотеку: кредитный брокер в команде', 'Сопровождаем сделку до ключей'];
+/**
+ * Что делаем — три шага сделки по порядку (поэтому и номера). Без цифр: годы, сделки и отзывы
+ * появятся, только когда их подтвердит заказчик.
+ */
+const PROOFS: { title: string; text: string }[] = [
+  { title: 'Документы', text: 'Проверяем документы застройщика до задатка' },
+  { title: 'Ипотека', text: 'Подбираем ипотеку: кредитный брокер в команде' },
+  { title: 'Сделка', text: 'Сопровождаем сделку до ключей' },
+];
 
 /** Ключ настройки сайта со ссылкой на ролик о компании */
 export const ABOUT_VIDEO_SETTING_KEY = 'about_youtube_url';
@@ -32,26 +40,28 @@ const HomeAboutSection = () => {
     <section className="section-y bg-surface-soft" aria-labelledby="home-about-title">
       <div className="container-page grid items-center gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         {expert ? (
-          <figure className="relative mx-auto w-full max-w-[440px] md:max-w-none">
-            <ExpertAvatar
-              name={expert.fullName}
-              photoUrl={expert.photoUrl}
-              sizes="(min-width: 768px) 40vw, 90vw"
-              className="aspect-[4/5] w-full rounded-sheet"
-            />
-            <figcaption className="absolute inset-x-3 bottom-3 rounded-card bg-card/95 px-4 py-3 shadow-card backdrop-blur-sm">
-              <span className="block text-[16px] font-semibold leading-snug text-foreground">{expert.fullName}</span>
-              <span className="block text-[13px] leading-snug text-muted-foreground">
-                {expert.role}
-                {expert.experience ? ` · ${expert.experience.toLowerCase()}` : ''}
-              </span>
-            </figcaption>
-          </figure>
+          <Reveal as="div" className="mx-auto w-full max-w-[400px] md:max-w-none">
+            <figure>
+              <ExpertAvatar
+                name={expert.fullName}
+                photoUrl={expert.photoUrl}
+                sizes="(min-width: 768px) 40vw, 90vw"
+                className="aspect-[4/5] w-full rounded-sheet"
+              />
+              {/* Подпись под фото, а не плашкой поверх лица */}
+              <figcaption className="mt-3 px-1">
+                <span className="block text-[16px] font-semibold leading-snug text-foreground">{expert.fullName}</span>
+                <span className="mt-0.5 block text-[14px] leading-snug text-muted-foreground">
+                  {expert.role}
+                  {expert.experience ? `, ${expert.experience.toLowerCase()}` : ''}
+                </span>
+              </figcaption>
+            </figure>
+          </Reveal>
         ) : null}
 
         <div className="min-w-0">
-          <p className="text-overline text-primary">О компании</p>
-          <h2 id="home-about-title" className="text-section-title mt-2 max-w-[560px]">
+          <h2 id="home-about-title" className="text-section-title max-w-[560px]">
             {shortName}: новостройки Анапы и всего Юга
           </h2>
           <p className="text-lead mt-3 max-w-[560px]">
@@ -64,16 +74,18 @@ const HomeAboutSection = () => {
             </blockquote>
           ) : null}
 
-          <ul className="mt-6 grid gap-2.5">
-            {PROOFS.map((text) => (
-              <li key={text} className="flex items-start gap-2.5 text-[15px] leading-snug text-foreground">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Check className="h-3.5 w-3.5" aria-hidden />
+          {/* Шаги — строками через тонкую линию: без иконок-галочек и плашек */}
+          <ol className="mt-7 grid max-w-[640px] border-t border-border sm:grid-cols-3 sm:gap-6 sm:border-t-0">
+            {PROOFS.map((p, i) => (
+              <li key={p.title} className="flex gap-3 border-b border-border py-3 sm:block sm:border-b-0 sm:border-t sm:pb-0 sm:pt-3">
+                <span className="w-5 shrink-0 text-[14px] font-medium tabular-nums text-primary sm:block">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-foreground sm:mt-1">{p.title}</span>
+                  <span className="mt-0.5 block text-[14px] leading-snug text-muted-foreground">{p.text}</span>
                 </span>
-                {text}
               </li>
             ))}
-          </ul>
+          </ol>
 
           <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {expert ? (

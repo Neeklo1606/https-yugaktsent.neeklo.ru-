@@ -1,26 +1,26 @@
 {
+  "id": "/",
   "name": "Южный Акцент — агентство недвижимости",
   "short_name": "Южный Акцент",
-  "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
-  ],
+  "description": "Новостройки и квартиры Анапы, Новороссийска, Краснодара и Майкопа",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
   "theme_color": "#ffffff",
   "background_color": "#F8FAF9",
-  "display": "standalone",
-  "start_url": "/?source=pwa",
-  "description": "Новостройки и квартиры Анапы, Новороссийска, Краснодара и Майкопа",
-  "scope": "/",
-  "lang": "ru",
-  "orientation": "portrait"
+  "categories": ["business", "lifestyle"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Каталог новостроек", "short_name": "Каталог", "url": "/catalog?source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Новостройки на карте", "short_name": "Карта", "url": "/map?source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Избранное", "short_name": "Избранное", "url": "/favorites?source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
 }

@@ -459,3 +459,16 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
+
+/* ---------- Мобильная версия 09.12: только добавления ---------- */
+
+/*
+ * Длинная выдача каталога на телефоне: карточки ниже экрана не рисуются, пока до них не дошли.
+ * Высота-заглушка запоминается браузером (auto) — прокрутка и «Назад» не прыгают.
+ */
+@media (max-width: 1023px) {
+  .cv-auto-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 480px;
+  }
+}
