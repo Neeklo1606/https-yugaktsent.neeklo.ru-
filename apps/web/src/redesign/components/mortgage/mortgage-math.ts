@@ -75,11 +75,24 @@ export function formatRub(amount: number): string {
 export type MortgageProgram = { name: string; rate: number; note?: string };
 export type MortgageBank = { name: string; rate: number };
 
+/**
+ * Семейная ипотека с 1 октября 2026 для регионов, кроме Москвы, Санкт-Петербурга и их областей
+ * (ставка зависит от числа детей, льготный срок — не больше 15 лет). Первая программа задаёт
+ * «Ипотеку от … ₽/мес» на карточках. IT-ипотеку не показываем: актуальных условий у нас нет.
+ * Заданные в админке программы (`mortgage_programs_json`) заменяют этот список целиком.
+ */
 export const DEFAULT_MORTGAGE_PROGRAMS: MortgageProgram[] = [
-  { name: 'Семейная', rate: 6, note: 'для семей с детьми' },
-  { name: 'IT-ипотека', rate: 6, note: 'для сотрудников IT-компаний' },
+  { name: 'Семейная, 1 ребёнок', rate: 10, note: 'кредит до 6 млн ₽, льготная ставка не дольше 15 лет' },
+  { name: 'Семейная, 2 детей', rate: 8, note: 'кредит до 8 млн ₽, льготная ставка не дольше 15 лет' },
+  { name: 'Семейная, 3 и больше детей', rate: 6, note: 'кредит до 10 млн ₽; с 4 детьми — 4 %, с 5 и больше — 2 %; льготная ставка не дольше 15 лет' },
   { name: 'Базовая', rate: 20, note: 'рыночная ставка, уточняйте' },
 ];
+
+/** Откуда ставки семейной ипотеки по умолчанию — мелкой строкой в калькуляторе */
+export const DEFAULT_MORTGAGE_RATES_SOURCE = {
+  label: 'Ставки семейной ипотеки с 1 октября 2026 года, по данным РИА Новости',
+  url: 'https://ria.ru/posobiya-i-lgoty/semejnaya-ipoteka/',
+};
 
 function parseRateList(raw: string | undefined): { name: string; rate: number; note?: string }[] {
   if (!raw) return [];

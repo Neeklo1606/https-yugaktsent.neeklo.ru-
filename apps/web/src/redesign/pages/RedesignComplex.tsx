@@ -1,7 +1,7 @@
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Heart, Share2, FileText, Check, Phone } from 'lucide-react';
+import { Heart, Share2, FileText, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ComplexCard from '@/redesign/components/ComplexCard';
 import SnapRail from '@/redesign/components/home/SnapRail';
@@ -19,6 +19,8 @@ import ComplexFlatsByType from '@/redesign/components/ComplexFlatsByType';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { chessLiterals, layoutGroupsFromChessboard, splitBuildingName } from '@/redesign/lib/chessboard-layout';
 import ComplexLocationSection from '@/redesign/components/ComplexLocationSection';
+import ComplexAbout from '@/redesign/components/ComplexAbout';
+import { buildComplexStats, dedupeHighlights, joinAddress } from '@/redesign/lib/complex-about';
 import ComplexDeclarations from '@/redesign/components/ComplexDeclarations';
 import { complexDataUpdatedAt, formatUpdatedAtRu } from '@/redesign/lib/complex-freshness';
 import type { ChessboardBlockResponse } from '@/redesign/lib/chessboard-api';
@@ -58,7 +60,6 @@ import { roomCategoryFromRooms } from '@/redesign/lib/complex-room-groups';
 import { recordBrowseHistory } from '@/shared/lib/record-browse-history';
 import { blockHref } from '@/shared/lib/browse-history-local';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
-import DOMPurify from 'dompurify';
 import { ObjectPageSkeleton, PageLoadError, PageNotFound } from '@/redesign/components/PageLoadState';
 
 const COMPLEX_SLUG_ALIASES: Record<string, string> = {
@@ -67,9 +68,9 @@ const COMPLEX_SLUG_ALIASES: Record<string, string> = {
 
 function sectionHeading(title: string, subtitle?: string) {
   return (
-    <div className="mb-4">
-      <h2 className="text-[22px] font-semibold leading-tight tracking-tight lg:text-2xl">{title}</h2>
-      {subtitle ? <p className="mt-1 text-[14px] text-muted-foreground">{subtitle}</p> : null}
+    <div className="mb-6 sm:mb-8">
+      <h2 className="text-[24px] font-semibold leading-tight tracking-tight sm:text-[30px]">{title}</h2>
+      {subtitle ? <p className="mt-2 max-w-[60ch] text-[15px] text-muted-foreground">{subtitle}</p> : null}
     </div>
   );
 }
@@ -166,6 +167,7 @@ const RedesignComplex = () => {
   const housingType = (apiBlockQuery.data as { housingType?: string } | undefined)?.housingType ?? 'flat';
   const { data: siteSettings } = useSiteSettings();
   const sitePhone = settingOptional(siteSettings, 'phone_main');
+  const siteTelegram = settingOptional(siteSettings, 'telegram_url') || null;
   const sitePhoneHref = sitePhone ? `tel:${sitePhone.replace(/[^\d+]/g, '')}` : null;
   // Фото, догруженные вручную в админке, — после фото из фида
   const complex = useMemo(() => {
@@ -276,7 +278,6 @@ const RedesignComplex = () => {
   const [activeBuildingId, setActiveBuildingId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState('');
   const [flatsTab, setFlatsTab] = useState<'chess' | 'list' | 'plans' | null>(null);
-  const [descOpen, setDescOpen] = useState(false);
   /** Фильтр дома во вкладке «Списком»; null — все дома. Отдельно от дома в шахматке */
   const [listBuildingId, setListBuildingId] = useState<string | null>(null);
   const chessAutoPickRef = useRef(false);
@@ -370,7 +371,6 @@ const RedesignComplex = () => {
     return () => obs.disconnect();
   }, [chessboardEnabled, hasChess, complex?.id]);
   const hasDescription = Boolean(complex?.description?.trim());
-  const hasInfra = (complex?.infrastructure.length ?? 0) > 0;
   const hasMap =
     complex != null &&
     complex.hasCoords !== false &&
@@ -380,6 +380,9 @@ const RedesignComplex = () => {
     Number.isFinite(complex.coords[1]) &&
     (complex.coords[0] !== 0 || complex.coords[1] !== 0);
   const hasDeveloper = Boolean(complex?.builder?.trim() && complex.builder !== '—');
+  /** «Расположение» есть и без точки на карте — если известен хотя бы адрес */
+  const hasLocation =
+    hasMap || Boolean(joinAddress(apiBlockQuery.data?.region?.name, complex?.address)) || (complex?.infrastructure.length ?? 0) > 0;
   const hasBuildings = buildings.length > 0;
 
   const hasMasterplan = Boolean(content.masterplanUrl || content.masterplan3dUrl);
@@ -394,13 +397,13 @@ const RedesignComplex = () => {
     if (hasMasterplan) s.push({ id: 'masterplan', label: 'Генплан' });
     // Блок «О комплексе» есть почти всегда: в фактах хотя бы цена и срок сдачи
     if (complex) s.push({ id: 'description', label: 'О комплексе' });
-    if (hasMap) s.push({ id: 'location', label: 'Расположение' });
+    if (hasLocation) s.push({ id: 'location', label: 'Расположение' });
     if (hasVideo) s.push({ id: 'video', label: 'Видео' });
     if (complex) s.push({ id: 'mortgage', label: 'Ипотека' });
     if (complex) s.push({ id: 'faq', label: 'Вопросы' });
     if (similarComplexes.length > 0) s.push({ id: 'similar', label: 'Похожие' });
     return s;
-  }, [complex, hasFlatsBlock, hasMasterplan, hasMap, hasVideo, similarComplexes.length, housingType]);
+  }, [complex, hasFlatsBlock, hasMasterplan, hasLocation, hasVideo, similarComplexes.length, housingType]);
 
   const scrollToSection = useCallback(
     (id: string) => {
@@ -506,20 +509,20 @@ const RedesignComplex = () => {
     );
   }, [complex]);
 
-  const complexFacts: [string, string][] = complex
-    ? ([
-        ['Адрес', complex.address?.trim()],
-        ['Срок сдачи', complex.deadline?.trim()],
+  const aboutStats = complex
+    ? buildComplexStats({
+        deadline: complex.deadline,
+        buildingNames: buildings.map((b) => b.name || String(b.id)),
         // «Литер 15.1, секция 4» — это секция, а не отдельный дом: считаем дома по литеру
-        ...(() => {
-          if (!buildings.length) return [] as [string, string][];
-          const houses = new Set(buildings.map((b) => splitBuildingName(b.name || String(b.id)).group)).size;
-          return houses < buildings.length
-            ? ([['Домов', String(houses)], ['Секций', String(buildings.length)]] as [string, string][])
-            : ([['Корпусов', String(buildings.length)]] as [string, string][]);
-        })(),
-        ['Цена', !isPriceHidden(complex.priceFrom) ? formatCompactPriceRange(complex.priceFrom, complex.priceTo) : ''],
-      ] as [string, string | undefined][]).filter((row): row is [string, string] => Boolean(row[1] && row[1] !== '—'))
+        housesCount: new Set(buildings.map((b) => splitBuildingName(b.name || String(b.id)).group)).size,
+        priceFromText: !isPriceHidden(complex.priceFrom) ? formatCompactPrice(complex.priceFrom, 'от') : null,
+        priceToText:
+          !isPriceHidden(complex.priceTo) && complex.priceTo && complex.priceTo !== complex.priceFrom
+            ? formatCompactPrice(complex.priceTo, 'до')
+            : null,
+        availableCount,
+        housingType,
+      })
     : [];
 
   if (!complex) {
@@ -565,9 +568,10 @@ const RedesignComplex = () => {
       buildingsCount: chessboardQuery.data?.buildings.length ?? buildings.length,
       finishings: [...new Set(complex.buildings.flatMap((b) => b.apartments.map((a) => a.finishing)).filter(Boolean))].slice(0, 4),
       roomsText:
+        // Коды комнатности из API: 0 — студия, 2 — евро-2, 21 — классическая 2-комн., 4 — 4 и больше
         [...new Set((complex.priceRanges ?? []).map((r) => r.rooms))]
-          .sort((a, b) => a - b)
-          .map((r) => (r === 0 ? 'студии' : `${r}-комн.`))
+          .sort((a, b) => (a === 21 ? 2.5 : a) - (b === 21 ? 2.5 : b))
+          .map((r) => (r === 0 ? 'студии' : r === 2 ? 'евро-2' : r === 21 ? '2-комн.' : r >= 4 ? '4-комн. и больше' : `${r}-комн.`))
           .join(', ') || null,
       housingType,
     },
@@ -578,7 +582,6 @@ const RedesignComplex = () => {
     hasApartments || hasBuildings ? { id: 'list' as const, label: 'Списком' } : null,
     hasLayouts ? { id: 'plans' as const, label: 'Планировки' } : null,
   ].filter((x): x is { id: 'chess' | 'list' | 'plans'; label: string } => x != null);
-  const descLong = (complex.description?.length ?? 0) > 1100;
   const mortgagePrice = typeof complex.priceFrom === 'number' && complex.priceFrom > 0 ? complex.priceFrom : undefined;
   const pageActions = [
     {
@@ -668,7 +671,7 @@ const RedesignComplex = () => {
             }
           />
 
-        <div className="space-y-12 sm:space-y-14">
+        <div className="space-y-16 sm:space-y-20 lg:space-y-24">
           {hasFlatsBlock ? (
             <section ref={chessboardSectionRef} id="flats" className="scroll-mt-36">
               {/* Заголовок раздела, под ним одна строка: сколько в продаже и откуда цены. Справа — как показать */}
@@ -838,81 +841,17 @@ const RedesignComplex = () => {
             </Reveal>
           ) : null}
 
-          {hasDescription || hasInfra || hasDeveloper || complexFacts.length > 0 ? (
+          {hasDescription || hasDeveloper || aboutStats.length > 0 || content.highlights.length > 0 ? (
             <Reveal as="section" id="description" className="scroll-mt-36">
               {sectionHeading('О комплексе')}
-              <div className="grid gap-4">
-                <div className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 sm:p-6">
-                  {complexFacts.length > 0 || hasDeveloper ? (
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
-                      {hasDeveloper ? (
-                        <div className="space-y-0.5">
-                          <dt className="text-[13px] text-muted-foreground">Застройщик</dt>
-                          <dd className="text-[15px] font-medium">{complex.builder}</dd>
-                        </div>
-                      ) : null}
-                      {complexFacts.map(([label, value]) => (
-                        <div key={label} className="space-y-0.5">
-                          <dt className="text-[13px] text-muted-foreground">{label}</dt>
-                          <dd className="text-[15px] font-medium">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : null}
-                  {content.tagline ? (
-                    <p className="text-[17px] font-semibold leading-snug text-foreground">{content.tagline}</p>
-                  ) : null}
-                  {hasDescription ? (
-                    <div className={cn('relative', !descOpen && descLong && 'max-h-[260px] overflow-hidden')}>
-                    {complex.description.includes('<') ? (
-                      <div
-                        className="text-[15px] text-muted-foreground leading-relaxed prose prose-sm max-w-none"
-                        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(complex.description, { USE_PROFILES: { html: true } }) }}
-                      />
-                    ) : (
-                      <div className="max-w-[78ch] space-y-3 text-[15px] leading-relaxed text-foreground/80">
-                        {complex.description
-                          .split(/\n\s*\n/)
-                          .map((para) => para.trim())
-                          .filter(Boolean)
-                          .map((para, i) => (
-                            <p key={i} className="whitespace-pre-line">
-                              {para}
-                            </p>
-                          ))}
-                      </div>
-                    )}
-                    {!descOpen && descLong ? (
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card to-transparent" aria-hidden />
-                    ) : null}
-                    </div>
-                  ) : null}
-                  {hasDescription && descLong ? (
-                    <button type="button" onClick={() => setDescOpen((v) => !v)} className="text-[14px] font-medium text-primary hover:underline">
-                      {descOpen ? 'Свернуть' : 'Читать полностью'}
-                    </button>
-                  ) : null}
-                  {content.highlights.length ? (
-                    <ul className="grid gap-2 sm:grid-cols-2" aria-label="Преимущества">
-                      {content.highlights.map((h, i) => (
-                        <li key={i} className="flex items-start gap-2 rounded-xl bg-primary/[0.06] px-3 py-2.5 text-[14px] leading-snug">
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-                          {h}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {hasInfra ? (
-                    <ul className="flex flex-wrap gap-2 text-sm">
-                      {complex.infrastructure.map((item, i) => (
-                        <li key={i} className="rounded-full bg-muted/60 px-3 py-1.5 text-foreground/80">
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              </div>
+              <ComplexAbout
+                stats={aboutStats}
+                builder={hasDeveloper ? complex.builder.trim() : null}
+                address={joinAddress(city, complex.address) || null}
+                tagline={content.tagline}
+                description={complex.description}
+                highlights={dedupeHighlights(content.highlights, complex.deadline)}
+              />
             </Reveal>
           ) : null}
 
@@ -920,14 +859,16 @@ const RedesignComplex = () => {
             <ComplexDeclarations items={content.declarations} builder={hasDeveloper ? complex.builder : content.builderName} />
           ) : null}
 
-          {hasMap ? (
+          {hasLocation ? (
             <Reveal as="section" id="location" className="scroll-mt-36">
               {sectionHeading('Расположение')}
               <ComplexLocationSection
                 name={complex.name}
-                coords={[complex.coords[0], complex.coords[1]]}
+                coords={hasMap ? [complex.coords[0], complex.coords[1]] : null}
                 address={complex.address}
                 city={city}
+                infrastructure={complex.infrastructure}
+                onAsk={() => openComplexConsult(`complex:${complex.slug}:location`)}
               />
             </Reveal>
           ) : null}
@@ -950,13 +891,17 @@ const RedesignComplex = () => {
 
           <Reveal as="section" id="faq" className="scroll-mt-36">
             {sectionHeading('Частые вопросы')}
-            <ComplexFaq items={faqItems} />
+            <ComplexFaq
+              items={faqItems}
+              onAskManager={() => openComplexConsult(`complex:${complex.slug}:faq`)}
+              telegramUrl={siteTelegram}
+            />
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(faqItems)).replace(/</g, '\\u003c') }} />
           </Reveal>
 
           {/* Заявка — одной полосой, а не блоком на 800 px */}
           <Reveal as="section" id="lead" className="scroll-mt-36">
-            <div className="grid gap-6 overflow-hidden rounded-2xl bg-brand-soft p-5 ring-1 ring-primary/15 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:items-center lg:gap-10">
+            <div className="grid gap-6 overflow-hidden rounded-2xl bg-brand-soft p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:items-center lg:gap-10">
               <div>
                 <h2 className="text-[22px] font-bold leading-tight tracking-tight sm:text-[26px]">{housingType === 'aparthotel' ? 'Подберём апартаменты' : 'Подберём квартиру'} в «{complex.name}»</h2>
                 <p className="mt-2 max-w-md text-[15px] text-muted-foreground">

@@ -1,8 +1,8 @@
 import { MIN_REASONABLE_PRICE_RUB, normalizePriceValue } from '@/redesign/lib/display-price';
 import { DEFAULT_MORTGAGE_PROGRAMS } from '@/redesign/components/mortgage/mortgage-math';
 
-/** Та же ставка, что у калькулятора и карточек ЖК по умолчанию (первая программа — «Семейная») */
-export const DEFAULT_ESTIMATE_RATE_PCT = DEFAULT_MORTGAGE_PROGRAMS[0]?.rate ?? 6;
+/** Та же ставка, что у калькулятора и карточек ЖК по умолчанию (первая программа — «Семейная, 1 ребёнок») */
+export const DEFAULT_ESTIMATE_RATE_PCT = DEFAULT_MORTGAGE_PROGRAMS[0]?.rate ?? 10;
 
 export type MortgageEstimateInput = {
   priceRub: number;
@@ -39,4 +39,4 @@ export function formatRubMonthly(amount: number): string {
 }
 
 export const MORTGAGE_ESTIMATE_DISCLAIMER =
-  `Ориентировочный расчёт при взносе 20%, сроке 20 лет, ставке ${String(DEFAULT_ESTIMATE_RATE_PCT).replace('.', ',')}%. Не является офертой.`;
+  `Ориентировочный расчёт при взносе 20%, сроке 20 лет, ставке ${String(DEFAULT_ESTIMATE_RATE_PCT).replace('.', ',')}% (${DEFAULT_MORTGAGE_PROGRAMS[0]?.name.toLowerCase() ?? 'семейная ипотека'}). Не является офертой.`;
