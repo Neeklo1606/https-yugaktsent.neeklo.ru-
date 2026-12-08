@@ -80,4 +80,19 @@ describe('sanitizeBlockContent', () => {
       { label: '№ 23-000123' },
     ]);
   });
+  it('метки фото: только известные виды и безопасные адреса', () => {
+    const c = sanitizeBlockContent({
+      galleryKinds: {
+        'https://site.ru/uploads/media/a.jpg': 'exterior',
+        '/uploads/media/b.jpg': 'interior',
+        'javascript:alert(1)': 'exterior',
+        'https://site.ru/uploads/media/c.jpg': 'kitchen',
+      },
+    });
+    expect(c.galleryKinds).toEqual({
+      'https://site.ru/uploads/media/a.jpg': 'exterior',
+      '/uploads/media/b.jpg': 'interior',
+    });
+    expect(sanitizeBlockContent({ galleryKinds: ['x'] }).galleryKinds).toBeUndefined();
+  });
 });

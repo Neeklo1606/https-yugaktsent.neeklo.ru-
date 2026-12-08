@@ -47,7 +47,7 @@ export default function AdminExperts() {
                 <span className={e.published ? 'rounded-full bg-success/10 px-2 py-0.5 text-success' : 'rounded-full bg-muted px-2 py-0.5 text-muted-foreground'}>
                   {e.published ? 'Опубликована' : 'Черновик'}
                 </span>
-                {e.showOnTeamPage ? <span className="rounded-full bg-surface-soft px-2 py-0.5">На странице «Команда»</span> : null}
+                {e.showOnTeamPage ? <span className="rounded-full bg-surface-soft px-2 py-0.5">В «Команде» на «О компании»</span> : null}
                 {!saved ? <span className="rounded-full bg-surface-soft px-2 py-0.5 text-muted-foreground">Исходные данные</span> : null}
                 <span className="rounded-full bg-surface-soft px-2 py-0.5 font-mono">{expertPath(e.slug)}</span>
               </div>

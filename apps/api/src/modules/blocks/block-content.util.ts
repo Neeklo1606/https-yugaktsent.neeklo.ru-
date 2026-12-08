@@ -10,6 +10,8 @@ export type BlockContent = {
   masterplanUrl?: string;
   masterplan3dUrl?: string;
   gallery?: string[];
+  /** Что на фото: фасад, интерьер, ход строительства, планировка. Ключ — адрес фото (обложки или галереи) */
+  galleryKinds?: Record<string, GalleryKind>;
   faq?: { q: string; a: string }[];
   /** Подзаголовок-тезис под названием («Жилой квартал у моря в 10 минутах от центра») */
   tagline?: string;
@@ -21,7 +23,11 @@ export type BlockContent = {
   declarations?: { label: string; url?: string }[];
 };
 
+export const GALLERY_KINDS = ['exterior', 'interior', 'construction', 'plan'] as const;
+export type GalleryKind = (typeof GALLERY_KINDS)[number];
+
 const MAX_URLS = 30;
+const MAX_KINDS = 80;
 const MAX_FAQ = 30;
 
 function cleanUrl(v: unknown): string | null {
@@ -52,6 +58,15 @@ export function sanitizeBlockContent(raw: unknown): BlockContent {
   if (videos.length) out.videos = videos;
   const gallery = urls(r.gallery);
   if (gallery.length) out.gallery = gallery;
+  if (r.galleryKinds && typeof r.galleryKinds === 'object' && !Array.isArray(r.galleryKinds)) {
+    const kinds: Record<string, GalleryKind> = {};
+    for (const [k, v] of Object.entries(r.galleryKinds as Record<string, unknown>)) {
+      const url = cleanUrl(k);
+      if (url && typeof v === 'string' && (GALLERY_KINDS as readonly string[]).includes(v)) kinds[url] = v as GalleryKind;
+      if (Object.keys(kinds).length >= MAX_KINDS) break;
+    }
+    if (Object.keys(kinds).length) out.galleryKinds = kinds;
+  }
   const mp = cleanUrl(r.masterplanUrl);
   if (mp) out.masterplanUrl = mp;
   const mp3d = cleanUrl(r.masterplan3dUrl);

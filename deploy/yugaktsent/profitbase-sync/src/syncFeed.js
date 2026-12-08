@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fetchProfitbaseFeed } from "./profitbaseFeed.js";
 import { LiveGridClient } from "./livegridClient.js";
@@ -192,6 +193,35 @@ export function galleryCandidates(offers, limit = 8) {
  * один раз (исходники до 5000 px, отдаём через ресайзер). Галерею, которую менеджер поменял в админке,
  * не трогаем: обновляем только пустую или ту, что сами поставили в прошлый раз.
  */
+/** Отпечаток файла, скачанного к нам; null — файла нет на диске (тогда кадр не отсекаем) */
+function mediaFingerprint(url, mediaRoot) {
+  const path = localMediaPath(typeof url === "string" ? url.replace(/^https?:\/\/[^/]+/, "") : url, mediaRoot);
+  if (!path || !existsSync(path)) return null;
+  try {
+    return createHash("sha1").update(readFileSync(path)).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Галерея без повторов: один и тот же кадр под разными адресами фида и копия обложки.
+ * Порядок сохраняется, файлы, которых нет на диске, остаются как есть.
+ */
+export function uniqueByContent(urls, coverUrl = null, mediaRoot = process.env.MEDIA_ROOT) {
+  const seen = new Set();
+  const coverPrint = coverUrl ? mediaFingerprint(coverUrl, mediaRoot) : null;
+  if (coverPrint) seen.add(coverPrint);
+  const out = [];
+  for (const u of urls) {
+    const print = mediaFingerprint(u, mediaRoot);
+    if (print && seen.has(print)) continue;
+    if (print) seen.add(print);
+    out.push(u);
+  }
+  return out;
+}
+
 export async function syncGallery(lg, state, blockId, sources) {
   if (sources.length < 2) return null;
   const galleries = (state.galleries ??= {});
@@ -206,7 +236,19 @@ export async function syncGallery(lg, state, blockId, sources) {
   const prevAbs = prev?.urls?.map((u) => absoluteMediaUrl(u)) ?? [];
   const ours = current.length === 0 || (prevAbs.length > 0 && JSON.stringify(current) === JSON.stringify(prevAbs));
   if (!ours) return "admin";
-  if (prev && JSON.stringify(prev.srcs) === JSON.stringify(sources) && current.length > 0) return "kept";
+  const coverUrl = state.covers?.[blockId]?.url ?? null;
+  if (prev && JSON.stringify(prev.srcs) === JSON.stringify(sources)) {
+    // Все кадры фида совпали с обложкой — галереи нет, и качать заново нечего
+    if (current.length === 0 && prev.urls.length === 0) return "kept";
+  }
+  if (prev && JSON.stringify(prev.srcs) === JSON.stringify(sources) && current.length > 0) {
+    // Раньше дубли не отсекались: у Eden и Sun Garden фид отдаёт один кадр под разными адресами
+    const unique = uniqueByContent(prev.urls, coverUrl);
+    if (unique.length === prev.urls.length) return "kept";
+    await lg.setBlockGallery(blockId, unique.map((u) => absoluteMediaUrl(u)));
+    galleries[blockId] = { srcs: sources, urls: unique };
+    return "deduped";
+  }
   const urls = [];
   for (const src of sources) {
     const cached = prev?.srcs?.indexOf(src) ?? -1;
@@ -221,8 +263,14 @@ export async function syncGallery(lg, state, blockId, sources) {
     }
   }
   if (!urls.length) return "failed";
-  await lg.setBlockGallery(blockId, urls.map((u) => absoluteMediaUrl(u)));
-  galleries[blockId] = { srcs: sources, urls };
+  const unique = uniqueByContent(urls, coverUrl);
+  if (!unique.length) {
+    // Все кадры совпали с обложкой: галерея из одной обложки не нужна, но запоминаем, чтобы не качать снова
+    galleries[blockId] = { srcs: sources, urls: [] };
+    return "same-as-cover";
+  }
+  await lg.setBlockGallery(blockId, unique.map((u) => absoluteMediaUrl(u)));
+  galleries[blockId] = { srcs: sources, urls: unique };
   return "uploaded";
 }
 

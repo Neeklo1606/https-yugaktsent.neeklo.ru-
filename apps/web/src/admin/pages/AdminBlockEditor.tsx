@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ImagePlus, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { declarationsToText, parseComplexContent, parseDeclarationLine } from '@/redesign/lib/complex-content';
+import { GALLERY_KINDS, GALLERY_KIND_LABEL, kindOf, type GalleryKind, type GalleryKinds } from '@/redesign/lib/gallery-kinds';
 import { apiGet, apiPost, apiPostForm, apiUrl, getAccessToken } from '@/lib/api';
 import { toast } from '@/components/ui/sonner';
 
@@ -69,6 +70,7 @@ export default function AdminBlockEditor() {
     masterplan3dUrl: '',
     videos: '',
     gallery: [] as string[],
+    galleryKinds: {} as GalleryKinds,
     faq: [] as { q: string; a: string }[],
     tagline: '',
     highlights: '',
@@ -123,6 +125,7 @@ export default function AdminBlockEditor() {
           masterplan3dUrl: c.masterplan3dUrl ?? '',
           videos: c.videos.join('\n'),
           gallery: c.gallery,
+          galleryKinds: c.galleryKinds,
           faq: c.faq,
           tagline: c.tagline ?? '',
           highlights: c.highlights.join('\n'),
@@ -201,6 +204,13 @@ export default function AdminBlockEditor() {
           masterplan3dUrl: form.masterplan3dUrl.trim() || undefined,
           videos: form.videos.split(/\s*\n\s*/).map((v) => v.trim()).filter(Boolean),
           gallery: form.gallery,
+          // Метки только для фото, которые остались в карточке
+          galleryKinds: Object.fromEntries(
+            [form.cover.trim(), ...form.gallery]
+              .filter(Boolean)
+              .map((u) => [u, kindOf(u, form.galleryKinds)] as const)
+              .filter((x): x is readonly [string, GalleryKind] => x[1] !== null),
+          ),
           faq: form.faq.filter((x) => x.q.trim() && x.a.trim()),
           tagline: form.tagline.trim() || undefined,
           highlights: form.highlights.split(/\s*\n\s*/).map((v) => v.trim()).filter(Boolean),
@@ -410,7 +420,12 @@ export default function AdminBlockEditor() {
         <div>
           <label className="text-xs text-muted-foreground font-medium" htmlFor="be-cover">Обложка</label>
           <div className="mt-1 flex items-start gap-3">
-            {form.cover ? <img src={form.cover} alt="" className="h-20 w-28 shrink-0 rounded-lg border object-cover" /> : null}
+            {form.cover ? (
+              <div className="w-28 shrink-0 space-y-1">
+                <img src={form.cover} alt="" className="h-20 w-28 rounded-lg border object-cover" />
+                <PhotoKindSelect url={form.cover} kinds={form.galleryKinds} onChange={(galleryKinds) => setForm((f) => ({ ...f, galleryKinds }))} />
+              </div>
+            ) : null}
             <div className="flex-1 space-y-2">
               <input id="be-cover" type="url" className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="https://…" value={form.cover} onChange={(e) => setForm((f) => ({ ...f, cover: e.target.value }))} />
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">
@@ -444,8 +459,20 @@ export default function AdminBlockEditor() {
             {form.gallery.length ? (
               <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {form.gallery.map((u, i) => (
-                  <div key={u + i} className="relative">
+                  <div key={u + i} className="relative space-y-1">
                     <img src={u} alt="" className="h-20 w-full rounded-lg border object-cover" />
+                    <PhotoKindSelect url={u} kinds={form.galleryKinds} onChange={(galleryKinds) => setForm((f) => ({ ...f, galleryKinds }))} />
+                    {form.cover !== u ? (
+                      <button
+                        type="button"
+                        className="w-full rounded-md border px-1 py-0.5 text-[11px] hover:bg-muted"
+                        onClick={() => setForm((f) => ({ ...f, cover: u }))}
+                      >
+                        Сделать обложкой
+                      </button>
+                    ) : (
+                      <p className="text-center text-[11px] text-muted-foreground">Обложка</p>
+                    )}
                     <button
                       type="button"
                       aria-label="Убрать фото"
@@ -463,7 +490,11 @@ export default function AdminBlockEditor() {
               Добавить фото
               <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => void uploadExtra('gallery', e.target.files)} />
             </label>
-            <p className="text-[11px] text-muted-foreground mt-1">Показываются в галерее ЖК после фото из фида.</p>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              Отметьте, что на каждом фото. Фасады сайт показывает первыми, а при двух и более видах в галерее появляются
+              вкладки «Экстерьер», «Интерьер», «Ход строительства», «Планировки». Обложка — лицо ЖК в каталоге: лучше фасад.
+              Галерею, изменённую здесь, синхронизация с фидом больше не перезаписывает.
+            </p>
           </div>
 
           <div>
@@ -561,5 +592,31 @@ export default function AdminBlockEditor() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Что на фото: метка для вкладок галереи и порядка «фасады первыми» */
+function PhotoKindSelect({ url, kinds, onChange }: { url: string; kinds: GalleryKinds; onChange: (next: GalleryKinds) => void }) {
+  const value = kindOf(url, kinds) ?? '';
+  return (
+    <select
+      aria-label="Что на фото"
+      className="w-full rounded-md border bg-background px-1 py-0.5 text-[11px]"
+      value={value}
+      onChange={(e) => {
+        // Убираем прежнюю метку этого фото (могла быть записана адресом с доменом или без)
+        const next = Object.fromEntries(Object.entries(kinds).filter(([k, v]) => kindOf(url, { [k]: v }) === null));
+        if (e.target.value) next[url] = e.target.value as GalleryKind;
+        else delete next[url];
+        onChange(next);
+      }}
+    >
+      <option value="">Что на фото?</option>
+      {GALLERY_KINDS.map((k) => (
+        <option key={k} value={k}>
+          {GALLERY_KIND_LABEL[k]}
+        </option>
+      ))}
+    </select>
   );
 }

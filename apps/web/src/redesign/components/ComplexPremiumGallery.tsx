@@ -10,11 +10,59 @@ import {
   computeArchitecturalCoverPosition,
 } from '@/redesign/lib/hero-composition';
 import { prefersReducedMotion } from '@/redesign/lib/map-sidebar-scroll-utils';
+import { GALLERY_KIND_LABEL, galleryTabs, kindOf, type GalleryKind, type GalleryKinds } from '@/redesign/lib/gallery-kinds';
 
 type Props = {
   images: string[];
   title: string;
+  /** Метки «Экстерьер / Интерьер / …»; вкладки появляются, если видов два и больше */
+  kinds?: GalleryKinds;
 };
+
+/** Вкладки видов фото: переход к первому кадру вида */
+function KindChips({
+  tabs,
+  activeKind,
+  onPick,
+  className,
+  tone = 'light',
+}: {
+  tabs: { kind: GalleryKind; count: number }[];
+  activeKind: GalleryKind | null;
+  onPick: (kind: GalleryKind) => void;
+  className?: string;
+  tone?: 'light' | 'overlay';
+}) {
+  if (!tabs.length) return null;
+  return (
+    <div className={cn('flex flex-wrap gap-1.5', className)} role="group" aria-label="Виды фото">
+      {tabs.map((t) => {
+        const active = t.kind === activeKind;
+        return (
+          <button
+            key={t.kind}
+            type="button"
+            onClick={() => onPick(t.kind)}
+            aria-pressed={active}
+            className={cn(
+              'inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium transition-colors',
+              tone === 'overlay'
+                ? active
+                  ? 'bg-foreground text-background shadow-card'
+                  : 'bg-background/90 text-foreground shadow-card backdrop-blur hover:bg-background'
+                : active
+                  ? 'bg-foreground text-background'
+                  : 'border border-border bg-background text-foreground hover:bg-muted',
+            )}
+          >
+            {GALLERY_KIND_LABEL[t.kind]}
+            <span className={cn('tabular-nums', active ? 'opacity-70' : 'text-muted-foreground')}>{t.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function GalleryThumbnail({
   src,
@@ -69,8 +117,16 @@ function GalleryThumbnail({
   );
 }
 
-export default function ComplexPremiumGallery({ images, title }: Props) {
+export default function ComplexPremiumGallery({ images, title, kinds = {} }: Props) {
   const [idx, setIdx] = useState(0);
+  const tabs = galleryTabs(images, kinds);
+  const currentKind = tabs.length && images[idx] ? kindOf(images[idx], kinds) : null;
+  const jumpToKind = (kind: GalleryKind, open = false) => {
+    const i = images.findIndex((u) => kindOf(u, kinds) === kind);
+    if (i < 0) return;
+    setIdx(i);
+    if (open) setLightbox(true);
+  };
   const [lightbox, setLightbox] = useState(false);
   const hasImages = images.length > 0;
   const animate = !prefersReducedMotion();
@@ -186,7 +242,14 @@ export default function ComplexPremiumGallery({ images, title }: Props) {
             ) : null}
 
             {/* Кнопка поверх фото — отдельная строка под коллажем занимала 50 px */}
-            <div className="pointer-events-none absolute bottom-3 left-3">
+            <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-1.5">
+              <KindChips
+                tabs={tabs}
+                activeKind={null}
+                onPick={(k) => jumpToKind(k, true)}
+                tone="overlay"
+                className="pointer-events-auto"
+              />
               <button
                 type="button"
                 onClick={() => setLightbox(true)}
@@ -261,8 +324,16 @@ export default function ComplexPremiumGallery({ images, title }: Props) {
             </>
           ) : null}
         </div>
+        {tabs.length ? (
+          <KindChips
+            tabs={tabs}
+            activeKind={currentKind}
+            onPick={(k) => jumpToKind(k)}
+            className="border-t border-border/50 bg-muted/15 px-2.5 pt-2.5 sm:px-3 lg:hidden"
+          />
+        ) : null}
         {images.length > 1 ? (
-          <div className="flex gap-2 overflow-x-auto border-t border-border/50 bg-muted/15 px-2.5 py-2.5 scrollbar-hide sm:gap-2.5 sm:px-3 lg:hidden">
+          <div className={cn('flex gap-2 overflow-x-auto border-t border-border/50 bg-muted/15 px-2.5 py-2.5 scrollbar-hide sm:gap-2.5 sm:px-3 lg:hidden', tabs.length > 0 && 'border-t-0')}>
             {images.map((src, i) => (
               <GalleryThumbnail
                 key={`${src}-${i}`}
@@ -296,7 +367,8 @@ export default function ComplexPremiumGallery({ images, title }: Props) {
                 Закрыть
               </button>
             </div>
-            <img src={images[idx]} alt={title} className="max-h-[82vh] w-full rounded-xl object-contain" />
+            <KindChips tabs={tabs} activeKind={currentKind} onPick={(k) => jumpToKind(k)} className="mb-2 px-1" />
+            <img src={images[idx]} alt={currentKind ? `${title} — ${GALLERY_KIND_LABEL[currentKind].toLowerCase()}` : title} className="max-h-[78vh] w-full rounded-xl object-contain" />
             {images.length > 1 ? (
               <div className="mt-2 flex justify-center gap-2">
                 <button type="button" onClick={prev} className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-muted">

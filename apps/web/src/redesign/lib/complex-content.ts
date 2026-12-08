@@ -1,3 +1,5 @@
+import { parseGalleryKinds, type GalleryKinds } from './gallery-kinds';
+
 /**
  * Наполнение карточки ЖК, которого нет в фидах (blocks.content):
  * видеообзоры, генплан, дополнительные фото и свои частые вопросы.
@@ -7,6 +9,8 @@ export type ComplexContent = {
   masterplanUrl: string | null;
   masterplan3dUrl: string | null;
   gallery: string[];
+  /** Метки фото «Экстерьер / Интерьер / …» из админки, ключ — адрес фото */
+  galleryKinds: GalleryKinds;
   faq: { q: string; a: string }[];
   tagline: string | null;
   highlights: string[];
@@ -56,6 +60,7 @@ export function parseComplexContent(raw: unknown): ComplexContent {
     masterplanUrl: str(r.masterplanUrl),
     masterplan3dUrl: str(r.masterplan3dUrl),
     gallery: strs(r.gallery),
+    galleryKinds: parseGalleryKinds(r.galleryKinds),
     faq,
     tagline: str(r.tagline),
     highlights: strs(r.highlights).map((x) => x.trim()),

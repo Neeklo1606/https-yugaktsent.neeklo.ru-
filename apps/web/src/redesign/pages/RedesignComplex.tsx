@@ -8,6 +8,7 @@ import SnapRail from '@/redesign/components/home/SnapRail';
 import RedesignHeader from '@/redesign/components/RedesignHeader';
 import FooterSection from '@/components/FooterSection';
 import ComplexPremiumGallery from '@/redesign/components/ComplexPremiumGallery';
+import { sortByGalleryKind } from '@/redesign/lib/gallery-kinds';
 import ComplexSummaryCard, { flatsWord } from '@/redesign/components/ComplexSummaryCard';
 import Reveal from '@/shared/components/Reveal';
 import ComplexInlineFilters from '@/redesign/components/ComplexInlineFilters';
@@ -172,10 +173,13 @@ const RedesignComplex = () => {
     let c = apiComplex;
     // Застройщик текстом из наполнения — если в справочнике застройщиков его нет
     if ((!c.builder?.trim() || c.builder === '—') && content.builderName) c = { ...c, builder: content.builderName };
-    if (!content.gallery.length) return c;
-    const seen = new Set(c.images);
-    return { ...c, images: [...c.images, ...content.gallery.filter((u) => !seen.has(u))] };
-  }, [apiComplex, content.gallery, content.builderName]);
+    if (content.gallery.length) {
+      const seen = new Set(c.images);
+      c = { ...c, images: [...c.images, ...content.gallery.filter((u) => !seen.has(u))] };
+    }
+    // Размеченные в админке фасады — первыми: первый кадр галереи виден сразу
+    return { ...c, images: sortByGalleryKind(c.images, content.galleryKinds) };
+  }, [apiComplex, content.gallery, content.galleryKinds, content.builderName]);
   const fromApi = Boolean(apiComplex);
   const regionId = apiBlockQuery.data?.region?.id ?? null;
 
@@ -633,7 +637,7 @@ const RedesignComplex = () => {
         {/* Первый экран: галерея + карточка с главным. Раньше — шапка, галерея на всю ширину и колонка 272 px до конца страницы */}
         <div ref={setHeroEl} className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
           <div className="min-w-0 lg:h-full">
-            <ComplexPremiumGallery images={complex.images} title={complex.name} />
+            <ComplexPremiumGallery images={complex.images} title={complex.name} kinds={content.galleryKinds} />
           </div>
           <ComplexSummaryCard
             housingType={housingType}

@@ -590,7 +590,7 @@ export default function AdminExpertEditor() {
               <Switch checked={draft.published} onCheckedChange={(v) => set('published', v)} />
             </label>
             <label className="flex items-center justify-between gap-3 text-sm">
-              Показывать на странице «Команда»
+              Показывать в блоке «Команда» на странице «О компании»
               <Switch checked={draft.showOnTeamPage} onCheckedChange={(v) => set('showOnTeamPage', v)} />
             </label>
             {errors.length > 0 ? (

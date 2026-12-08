@@ -46,3 +46,25 @@ test("повторный прогон не качает фото заново", 
   assert.equal(await syncGallery(again, state, 1, galleryCandidates(offers)), "kept");
   assert.equal(again.calls.uploads, 0);
 });
+
+test("галерея без повторов: один кадр под разными адресами и копия обложки", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { uniqueByContent } = await import("./syncFeed.js");
+  const root = mkdtempSync(join(tmpdir(), "media-"));
+  mkdirSync(join(root, "media"));
+  writeFileSync(join(root, "media/a.jpg"), "same");
+  writeFileSync(join(root, "media/b.jpg"), "same");
+  writeFileSync(join(root, "media/c.jpg"), "other");
+  writeFileSync(join(root, "media/cover.jpg"), "other");
+  assert.deepEqual(uniqueByContent(["/uploads/media/a.jpg", "/uploads/media/b.jpg", "/uploads/media/c.jpg"], null, root), [
+    "/uploads/media/a.jpg",
+    "/uploads/media/c.jpg",
+  ]);
+  // Обложка приходит полным адресом; файлов, которых нет на диске, не отсекаем
+  assert.deepEqual(
+    uniqueByContent(["/uploads/media/c.jpg", "/uploads/media/missing.jpg", "/uploads/media/a.jpg"], "https://site.ru/uploads/media/cover.jpg", root),
+    ["/uploads/media/missing.jpg", "/uploads/media/a.jpg"],
+  );
+});
