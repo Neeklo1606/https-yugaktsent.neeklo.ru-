@@ -32,4 +32,12 @@ describe('buildLlmsTxt', () => {
     expect(txt).toContain('- [Иван Иванов](https://example.ru/experts/ivan)');
     expect(txt).toContain('/privacy');
   });
+
+  it('свежие новости — со ссылкой и датой, не больше 10', () => {
+    const news = Array.from({ length: 12 }, (_, i) => ({ slug: `n${i}`, title: `Новость ${i}`, publishedAt: '2026-12-08T10:00:00Z' }));
+    const t = buildLlmsTxt({ siteUrl: 'https://example.ru', siteBrand: 'ЮгАкцент', hasNews: true, news });
+    expect(t).toContain('## Свежие новости');
+    expect(t).toContain('- [Новость 0](https://example.ru/news/n0) (2026-12-08)');
+    expect(t).not.toContain('Новость 10');
+  });
 });

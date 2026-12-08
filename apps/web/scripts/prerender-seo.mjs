@@ -608,7 +608,7 @@ const rub = (n) => (Number(n) > 0 ? `${Math.round(Number(n)).toLocaleString('ru-
  * llms.txt — короткая выжимка для нейропоиска (Алиса, YandexGPT, ChatGPT, Perplexity): кто мы,
  * как связаться, какие ЖК и по какой цене. Формат — llmstxt.org. Пересобирается вместе с пререндером.
  */
-export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = [], experts = [], hasNews = false }) {
+export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = [], experts = [], hasNews = false, news = [] }) {
   const str = (v) => (typeof v === 'string' ? v.trim() : '');
   const contacts = [
     str(settings.phone_main) && `Телефон: ${str(settings.phone_main)}`,
@@ -652,6 +652,14 @@ export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = []
     for (const e of experts) lines.push(`- [${e.title}](${siteUrl}/experts/${e.slug})`);
     lines.push('');
   }
+  if (news.length) {
+    lines.push('## Свежие новости');
+    for (const n of news.slice(0, 10)) {
+      const d = n.publishedAt ? String(n.publishedAt).slice(0, 10) : '';
+      lines.push(`- [${n.title}](${siteUrl}/news/${encodeURIComponent(n.slug)})${d ? ` (${d})` : ''}`);
+    }
+    lines.push('');
+  }
   lines.push('## Правовая информация');
   lines.push(`- [Политика обработки персональных данных](${siteUrl}/privacy)`);
   lines.push(`- [Пользовательское соглашение](${siteUrl}/terms)`);
@@ -682,6 +690,8 @@ async function main() {
   const templatePath = path.join(distDir, 'spa-template.html');
   if (!fs.existsSync(templatePath)) fs.copyFileSync(indexPath, templatePath);
   let baseHtml = fs.readFileSync(templatePath, 'utf8');
+  // index.html собран со старым адресом в og:url/og:image — при переезде на другой домен меняем на siteUrl
+  if (siteUrl !== 'https://yugaktsent.neeklo.ru') baseHtml = baseHtml.split('https://yugaktsent.neeklo.ru').join(siteUrl);
   const ssrMod = await loadSsr(apiBase);
   let settings = {};
   try {
@@ -890,17 +900,49 @@ async function main() {
   }
 
   let newsSlugs = [];
+  const newsItems = [];
   try {
     const j = await fetchJson(`${apiBase}/news?page=1&per_page=100`);
     const rows = Array.isArray(j) ? j : j.data || [];
     for (const n of rows) {
       if (!n?.slug || String(n.slug).includes('/') || String(n.slug).includes('..')) continue;
       newsSlugs.push(n.slug);
-      writeHtml(`news/${n.slug}`, baseHtml, {
-        title: `${n.title || n.slug} | ${siteBrand}`,
-        description: plainFromMaybeHtml(n.excerpt || n.summary || n.body || n.content || '', 200) || `Новость ${siteBrand}.`,
-        canonical: `${siteUrl}/news/${encodeURIComponent(n.slug)}`,
-      });
+      newsItems.push({ slug: n.slug, title: n.title || n.slug, publishedAt: n.publishedAt || n.createdAt || null });
+      // SEO-поля из админки, иначе заголовок и начало текста; та же разметка NewsArticle, что ставит NewsDetail.tsx
+      const description =
+        (typeof n.seoDescription === 'string' && n.seoDescription.trim()) ||
+        plainFromMaybeHtml(n.excerpt || n.summary || n.body || n.content || '', 200) ||
+        `Новость ${siteBrand}.`;
+      const image = typeof n.imageUrl === 'string' && n.imageUrl
+        ? (n.imageUrl.startsWith('/') ? `${siteUrl}${n.imageUrl}` : n.imageUrl)
+        : null;
+      const canonical = `${siteUrl}/news/${encodeURIComponent(n.slug)}`;
+      const published = n.publishedAt || n.createdAt || undefined;
+      const jsonLd = jsonLdTag(
+        {
+          '@context': 'https://schema.org',
+          '@type': 'NewsArticle',
+          headline: n.title || n.slug,
+          description,
+          datePublished: published,
+          dateModified: n.updatedAt || published,
+          mainEntityOfPage: canonical,
+          ...(image ? { image: [image] } : {}),
+          publisher: { '@type': 'Organization', name: siteBrand, url: siteUrl },
+        },
+        'lg-entity-seo-jsonld',
+      );
+      writeRaw(
+        `news/${n.slug}`,
+        patchOgImage(
+          patchHtmlHead(injectHead(baseHtml, jsonLd), {
+            title: `${(typeof n.seoTitle === 'string' && n.seoTitle.trim()) || n.title || n.slug} | ${siteBrand}`,
+            description,
+            canonical,
+          }),
+          image,
+        ),
+      );
     }
     console.log(`[prerender-seo] API: ${newsSlugs.length} новостей.`);
   } catch (e) {
@@ -1041,7 +1083,7 @@ async function main() {
   );
   writeAtomic(path.join(distDir, 'sitemap.xml'), sitemap);
 
-  writeAtomic(path.join(distDir, 'llms.txt'), buildLlmsTxt({ siteUrl, siteBrand, settings, complexes, experts, hasNews: newsSlugs.length > 0 }));
+  writeAtomic(path.join(distDir, 'llms.txt'), buildLlmsTxt({ siteUrl, siteBrand, settings, complexes, experts, hasNews: newsSlugs.length > 0, news: newsItems }));
 
   const robots = `User-agent: *
 Allow: /
