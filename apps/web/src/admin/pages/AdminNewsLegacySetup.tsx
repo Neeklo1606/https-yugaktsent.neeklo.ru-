@@ -313,7 +313,10 @@ export default function AdminNewsLegacySetup() {
         slug: form.slug,
         body: form.body,
         isPublished: form.isPublished,
-        mediaFileIds: form.mediaFileIds,
+        // Фото из Telegram без файла в медиатеке: пустой список стёр бы обложку — шлём только при изменении
+        ...(JSON.stringify(form.mediaFileIds) !== JSON.stringify((editing!.mediaFiles ?? []).map((m) => m.id))
+          ? { mediaFileIds: form.mediaFileIds }
+          : {}),
         regionId: form.regionId ? Number(form.regionId) : null,
       }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin', 'news'] }); setEditing(null); resetForm(); },
@@ -538,8 +541,8 @@ export default function AdminNewsLegacySetup() {
 
   async function startQrWizard() {
     if (
-      !tgStatusQuery.data?.credentials.apiIdOk ||
-      !tgStatusQuery.data?.credentials.apiHashOk
+      !tgStatusQuery.data?.credentials?.apiIdOk ||
+      !tgStatusQuery.data?.credentials?.apiHashOk
     ) {
       toast.error('Сначала настройте TG_API_ID и TG_API_HASH на сервере.');
       return;
@@ -618,7 +621,7 @@ export default function AdminNewsLegacySetup() {
   return (
     <details className="mx-4 md:mx-6 mb-8 border rounded-2xl bg-muted/20">
       <summary className="cursor-pointer px-5 py-4 font-medium text-sm text-muted-foreground hover:text-foreground">
-        Telegram MTProto, RSS и расширенный CRUD (legacy)
+        Дополнительно: подключение Telegram, импорт RSS, генерация обложек (для администратора)
       </summary>
     <div className="p-6 max-w-5xl border-t">
       <div className="flex items-center justify-between mb-6">
@@ -694,12 +697,12 @@ export default function AdminNewsLegacySetup() {
             </span>
             <span
               className={`text-xs px-2 py-1 rounded-lg font-medium ${
-                tgStatusQuery.data?.telegramAuth.connected
+                tgStatusQuery.data?.telegramAuth?.connected
                   ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                   : 'bg-zinc-500/15 text-zinc-800 dark:text-zinc-200'
               }`}
             >
-              {tgStatusQuery.data?.telegramAuth.connected ? 'Telegram подключен' : 'Telegram не подключен'}
+              {tgStatusQuery.data?.telegramAuth?.connected ? 'Telegram подключен' : 'Telegram не подключен'}
             </span>
           </div>
         </div>
@@ -728,8 +731,8 @@ export default function AdminNewsLegacySetup() {
                 type="button"
                 disabled={
                   tgQrStartMut.isPending ||
-                  !tgStatusQuery.data?.credentials.apiIdOk ||
-                  !tgStatusQuery.data?.credentials.apiHashOk
+                  !tgStatusQuery.data?.credentials?.apiIdOk ||
+                  !tgStatusQuery.data?.credentials?.apiHashOk
                 }
                 onClick={() => {
                   void startQrWizard();
@@ -744,14 +747,14 @@ export default function AdminNewsLegacySetup() {
           <p className="text-xs text-muted-foreground">
             Последнее успешное подключение:{' '}
             <span className="font-medium text-foreground">
-              {formatDateTime(tgStatusQuery.data?.telegramAuth.lastConnectedAt)}
+              {formatDateTime(tgStatusQuery.data?.telegramAuth?.lastConnectedAt)}
             </span>
             {' · '}
             Источник сессии:{' '}
             <span className="font-medium text-foreground">
-              {tgStatusQuery.data?.telegramAuth.sessionSource === 'env'
+              {tgStatusQuery.data?.telegramAuth?.sessionSource === 'env'
                 ? '.env'
-                : tgStatusQuery.data?.telegramAuth.sessionSource === 'database'
+                : tgStatusQuery.data?.telegramAuth?.sessionSource === 'database'
                   ? 'База данных (QR)'
                   : 'не задан'}
             </span>
@@ -762,19 +765,19 @@ export default function AdminNewsLegacySetup() {
           <div className="rounded-xl border bg-muted/20 p-3 space-y-1">
             <p className="font-medium text-foreground">Подключение Telegram</p>
             <p>
-              {tgStatusQuery.data?.telegramAuth.connected ? 'Активно' : 'Не подключено'}
+              {tgStatusQuery.data?.telegramAuth?.connected ? 'Активно' : 'Не подключено'}
             </p>
             <p className="text-muted-foreground">
-              {formatDateTime(tgStatusQuery.data?.telegramAuth.lastConnectedAt)}
+              {formatDateTime(tgStatusQuery.data?.telegramAuth?.lastConnectedAt)}
             </p>
           </div>
           <div className="rounded-xl border bg-muted/20 p-3 space-y-1">
             <p className="font-medium text-foreground">Сервер (env)</p>
             <p>
               API ID / hash / сессия:{' '}
-              {tgStatusQuery.data?.credentials.apiIdOk &&
-              tgStatusQuery.data?.credentials.apiHashOk &&
-              tgStatusQuery.data?.credentials.sessionOk
+              {tgStatusQuery.data?.credentials?.apiIdOk &&
+              tgStatusQuery.data?.credentials?.apiHashOk &&
+              tgStatusQuery.data?.credentials?.sessionOk
                 ? 'задано'
                 : 'неполный набор'}
             </p>

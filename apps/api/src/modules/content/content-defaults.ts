@@ -529,3 +529,35 @@ export const DEFAULT_DEMO_NEWS: Array<{
     imageUrl: '/news/covers/construction.jpg',
   },
 ];
+
+/**
+ * Ипотека: программы и банки для калькулятора и страницы ипотеки (формат — JSON-массив
+ * [{ "name": "Семейная", "rate": 6, "note": "для семей с детьми" }]). Пусто — сайт берёт
+ * программы по умолчанию (apps/web …/mortgage-math.ts), банки не показывает.
+ * Правится в админке: «Настройки сайта» → «Ипотека» (таблица, не JSON руками).
+ */
+export const DEFAULT_MORTGAGE_SITE_SETTINGS: Array<{
+  key: string;
+  value: string;
+  groupName: string;
+  label: string;
+  fieldType: SiteSettingFieldType;
+  sortOrder: number;
+}> = [
+  {
+    key: 'mortgage_programs_json',
+    value: '',
+    groupName: 'mortgage',
+    label: 'Ипотечные программы для калькулятора (пусто — программы по умолчанию)',
+    fieldType: SiteSettingFieldType.TEXTAREA,
+    sortOrder: 1,
+  },
+  {
+    key: 'mortgage_banks_json',
+    value: '',
+    groupName: 'mortgage',
+    label: 'Банки-партнёры и их ставки (пусто — блок банков не показывается)',
+    fieldType: SiteSettingFieldType.TEXTAREA,
+    sortOrder: 2,
+  },
+];

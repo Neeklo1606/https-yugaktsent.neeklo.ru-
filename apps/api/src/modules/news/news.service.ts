@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,6 +22,7 @@ import {
   verifyFileOnDisk,
 } from './telegram-media-downloader';
 import { createTelegramClientOptions } from './telegram-client-options';
+import { normalizeNewsSlug, uniqueNewsSlug } from './news-slug.util';
 
 const RSS_SETTING_KEY = 'home_news_rss_url';
 const DEFAULT_TELEGRAM_LIMIT_PER_CHANNEL = 20;
@@ -163,15 +165,29 @@ export class NewsService implements OnModuleInit {
     isPublished?: boolean;
     regionId?: number | null;
     mediaFileIds?: number[] | null;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
+    tags?: string[];
   }) {
+    const title = (dto.title ?? '').trim();
+    if (!title) throw new BadRequestException('Укажите заголовок новости');
     const regionId = this.normalizeRegionId(dto.regionId);
     if (regionId != null) {
       await this.ensureRegionExists(regionId);
     }
+    // Адрес страницы: пусто — из заголовка; занят — добавляем -2, -3 (раньше падало с ошибкой 500)
+    const slug = await uniqueNewsSlug(normalizeNewsSlug(dto.slug, title), async (s) =>
+      (await this.prisma.news.count({ where: { slug: s } })) > 0,
+    );
     const created = await this.prisma.news.create({
       data: {
-        title: dto.title,
-        slug: dto.slug,
+        title,
+        slug,
+        ...(dto.seoTitle !== undefined && { seoTitle: dto.seoTitle?.trim() || null }),
+        ...(dto.seoDescription !== undefined && { seoDescription: dto.seoDescription?.trim() || null }),
+        ...(Array.isArray(dto.tags) && { tags: dto.tags.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim()) }),
+        // Созданная вручную новость — черновик, а не «Новый» (их забирает массовый рерайт)
+        workflowStatus: (dto.isPublished ? 'PUBLISHED' : 'DRAFT') as NewsWorkflowStatus,
         body: dto.body ?? null,
         imageUrl: dto.imageUrl ?? null,
         regionId,
@@ -215,7 +231,14 @@ export class NewsService implements OnModuleInit {
 
     const data: Record<string, unknown> = {};
     if (dto.title !== undefined) data.title = dto.title;
-    if (dto.slug !== undefined) data.slug = dto.slug;
+    if (dto.slug !== undefined) {
+      const slug = normalizeNewsSlug(dto.slug, dto.title ?? existing.title);
+      if (slug !== existing.slug) {
+        const taken = await this.prisma.news.count({ where: { slug, id: { not: id } } });
+        if (taken > 0) throw new ConflictException(`Адрес страницы «${slug}» уже занят другой новостью — поменяйте его`);
+      }
+      data.slug = slug;
+    }
     if (dto.body !== undefined) data.body = dto.body;
     if (dto.imageUrl !== undefined) data.imageUrl = dto.imageUrl;
     if (dto.regionId !== undefined) {
@@ -234,11 +257,18 @@ export class NewsService implements OnModuleInit {
       }
       if (dto.isPublished) {
         data.workflowStatus = 'PUBLISHED';
+      } else if (existing.workflowStatus === 'PUBLISHED') {
+        // Сняли с публикации — в списке админки новость должна стать черновиком, а не «Опубликован»
+        data.workflowStatus = 'DRAFT';
       }
     }
     if (dto.rewrittenText !== undefined) data.rewrittenText = dto.rewrittenText;
     if (dto.originalText !== undefined) data.originalText = dto.originalText;
-    if (dto.workflowStatus !== undefined) data.workflowStatus = dto.workflowStatus;
+    if (dto.workflowStatus !== undefined) {
+      const willBePublished = dto.isPublished ?? existing.isPublished;
+      // Статус не должен спорить с тем, что видно на сайте: опубликованная новость остаётся «Опубликован»
+      if (!(willBePublished && dto.workflowStatus !== 'PUBLISHED')) data.workflowStatus = dto.workflowStatus;
+    }
     if (dto.tags !== undefined) data.tags = dto.tags;
     if (dto.seoTitle !== undefined) data.seoTitle = dto.seoTitle;
     if (dto.seoDescription !== undefined) data.seoDescription = dto.seoDescription;
@@ -247,6 +277,10 @@ export class NewsService implements OnModuleInit {
     const updated = await this.prisma.news.update({ where: { id }, data });
     if (mediaFileIds != null) {
       await this.linkNewsMedia(id, mediaFileIds);
+      // Фото без файла в медиатеке (из Telegram/RSS): linkNewsMedia обнулил бы обложку — возвращаем присланную
+      if (mediaFileIds.length === 0 && dto.imageUrl !== undefined) {
+        await this.prisma.news.update({ where: { id }, data: { imageUrl: dto.imageUrl || null } });
+      }
     }
     const row = await this.prisma.news.findUnique({ where: { id: updated.id } });
     const [mapped] = await this.attachMediaToNewsRows(row ? [row] : []);

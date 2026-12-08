@@ -5,6 +5,7 @@ import { Public, Roles } from '../../auth/decorators';
 import { NewsService } from './news.service';
 import { NewsPipelineService } from './news-pipeline.service';
 import { TelegramNewsQrAuthService } from './telegram-news-qr.service';
+import { toPublicNews } from './news-public.util';
 
 @ApiTags('News')
 @Controller('news')
@@ -17,19 +18,20 @@ export class NewsController {
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'per_page', required: false })
   @ApiQuery({ name: 'region_id', required: false, description: 'ID города (feed_regions.id)' })
-  findAllPublic(
+  async findAllPublic(
     @Query('page') page?: number,
     @Query('per_page') perPage?: number,
     @Query('region_id') regionId?: number,
   ) {
-    return this.service.findAll(page, perPage, true, regionId);
+    const res = await this.service.findAll(page, perPage, true, regionId);
+    return { ...res, data: res.data.map((row) => toPublicNews(row)) };
   }
 
   @Public()
   @Get(':slug')
   @ApiOperation({ summary: 'Get news article by slug (public)' })
-  findBySlug(@Param('slug') slug: string) {
-    return this.service.findBySlug(slug);
+  async findBySlug(@Param('slug') slug: string) {
+    return toPublicNews(await this.service.findBySlug(slug));
   }
 }
 
@@ -283,6 +285,9 @@ export class NewsAdminController {
       isPublished?: boolean;
       regionId?: number | null;
       mediaFileIds?: number[] | null;
+      seoTitle?: string | null;
+      seoDescription?: string | null;
+      tags?: string[];
     },
   ) {
     return this.service.create(dto);

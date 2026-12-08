@@ -63,7 +63,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     title: 'Контент',
     items: [
       { to: '/admin/news', label: 'Новости', icon: Newspaper, roles: ['admin', 'editor'] },
-      { to: '/admin/experts', label: 'Эксперты, видео, гайды', icon: UserCircle, roles: ['admin', 'editor'] },
+      { to: '/admin/experts', label: 'Команда и эксперты', icon: UserCircle, roles: ['admin', 'editor'] },
       { to: '/admin/banners', label: 'Баннеры главной', icon: GalleryHorizontal, roles: ['admin', 'editor'] },
     ],
   },
