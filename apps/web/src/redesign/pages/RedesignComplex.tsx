@@ -568,9 +568,10 @@ const RedesignComplex = () => {
       buildingsCount: chessboardQuery.data?.buildings.length ?? buildings.length,
       finishings: [...new Set(complex.buildings.flatMap((b) => b.apartments.map((a) => a.finishing)).filter(Boolean))].slice(0, 4),
       roomsText:
+        // Коды комнатности из API: 0 — студия, 2 — евро-2, 21 — классическая 2-комн., 4 — 4 и больше
         [...new Set((complex.priceRanges ?? []).map((r) => r.rooms))]
-          .sort((a, b) => a - b)
-          .map((r) => (r === 0 ? 'студии' : `${r}-комн.`))
+          .sort((a, b) => (a === 21 ? 2.5 : a) - (b === 21 ? 2.5 : b))
+          .map((r) => (r === 0 ? 'студии' : r === 2 ? 'евро-2' : r === 21 ? '2-комн.' : r >= 4 ? '4-комн. и больше' : `${r}-комн.`))
           .join(', ') || null,
       housingType,
     },
