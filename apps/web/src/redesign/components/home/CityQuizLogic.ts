@@ -86,3 +86,59 @@ export function quizSummary(answers: QuizAnswers, rec: CityRecommendation): stri
   const parts = CITY_QUIZ_QUESTIONS.map((q) => q.options.find((o) => o.value === answers[q.id])?.label).filter(Boolean);
   return [...parts, `→ ${rec.city}`].join('; ');
 }
+
+/** Верхняя граница бюджета из ответа квиза, ₽. Нет ответа — без ограничения. */
+export const QUIZ_BUDGET_MAX_RUB: Record<string, number> = {
+  lt5: 5_000_000,
+  '5-8': 8_000_000,
+  '8-12': 12_000_000,
+  gt12: Number.POSITIVE_INFINITY,
+};
+
+/** Минимум полей ЖК из /blocks, нужный квизу для выбора карточек */
+export type QuizComplexRow = {
+  region?: { name?: string } | null;
+  housingType?: string | null;
+  listingPriceMin?: number | null;
+  images?: { url: string }[];
+  _count?: { listings: number };
+};
+
+/**
+ * 2–3 ЖК рекомендованного города для итога квиза.
+ * Берём только ЖК с квартирами в продаже и с фото. Сначала те, чья цена «от» укладывается
+ * в бюджет (среди них — где больше квартир), затем остальные по возрастанию цены.
+ * Апарт-отели уходят в конец, если человек ищет не инвестицию.
+ */
+export function pickQuizComplexes<T extends QuizComplexRow>(
+  rows: readonly T[],
+  city: QuizCity,
+  answers: QuizAnswers,
+  limit = 3,
+): T[] {
+  const max = QUIZ_BUDGET_MAX_RUB[answers.budget ?? ''] ?? Number.POSITIVE_INFINITY;
+  const wantsApart = answers.priority === 'invest';
+  const price = (r: T) => (typeof r.listingPriceMin === 'number' && r.listingPriceMin > 0 ? r.listingPriceMin : null);
+  const fits = (r: T) => {
+    const p = price(r);
+    return p != null && p <= max ? 0 : 1;
+  };
+  const apart = (r: T) => (!wantsApart && r.housingType === 'aparthotel' ? 1 : 0);
+  return rows
+    .filter(
+      (r) =>
+        r.region?.name?.trim().toLowerCase() === city.toLowerCase() &&
+        (r._count?.listings ?? 0) > 0 &&
+        (r.images?.length ?? 0) > 0,
+    )
+    .slice()
+    .sort((a, b) => {
+      const byFit = fits(a) - fits(b);
+      if (byFit) return byFit;
+      const byApart = apart(a) - apart(b);
+      if (byApart) return byApart;
+      if (fits(a) === 0) return (b._count?.listings ?? 0) - (a._count?.listings ?? 0);
+      return (price(a) ?? Number.POSITIVE_INFINITY) - (price(b) ?? Number.POSITIVE_INFINITY);
+    })
+    .slice(0, limit);
+}
