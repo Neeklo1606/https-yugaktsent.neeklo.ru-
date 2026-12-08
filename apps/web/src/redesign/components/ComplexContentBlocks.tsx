@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { ChevronDown, Maximize2, Play } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import { Maximize2, Play, Plus, Search, Send } from 'lucide-react';
+import { btnClass } from '@/redesign/lib/button-styles';
+import { bestFaqAnswer, faqChipLabel, searchFaq } from '@/redesign/lib/complex-about';
 import { cn } from '@/lib/utils';
 import { videoEmbed } from '@/redesign/lib/complex-content';
 
@@ -78,10 +80,10 @@ export function ComplexVideos({ name, videos }: { name: string; videos: string[]
               <button
                 type="button"
                 onClick={() => setPlaying(i)}
-                className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-neutral-800 to-neutral-950 text-white"
+                className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-neutral-900 text-white transition-colors hover:bg-neutral-800"
                 aria-label={`Смотреть видеообзор ЖК «${name}»`}
               >
-                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 backdrop-blur">
+                <span className="flex h-16 w-16 items-center justify-center rounded-full border border-white/40">
                   <Play className="ml-1 h-7 w-7 fill-white" aria-hidden />
                 </span>
                 <span className="text-[14px] font-medium">
@@ -108,31 +110,208 @@ export function ComplexVideos({ name, videos }: { name: string; videos: string[]
 }
 
 const FAQ_VISIBLE = 6;
+const FAQ_CHIPS = 5;
 
-/** Частые вопросы — раскрывающиеся строки, первые открыты не все, чтобы блок не был простынёй */
-export function ComplexFaq({ items }: { items: { q: string; a: string }[] }) {
-  const [showAll, setShowAll] = useState(false);
-  // Прятать меньше трёх вопросов за кнопкой «Ещё (1)» нет смысла — показываем всё сразу
-  const collapsible = items.length - FAQ_VISIBLE >= 3;
-  const visible = showAll || !collapsible ? items : items.slice(0, FAQ_VISIBLE);
+function FaqRow({ item, open, onToggle, id }: { item: { q: string; a: string }; open: boolean; onToggle: () => void; id: string }) {
   return (
-    <div className="space-y-3">
-      <div className="divide-y divide-border/70 rounded-2xl border border-border/70 bg-card">
-        {visible.map((x, i) => (
-          <details key={i} className="group px-4 sm:px-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
-              {x.q}
-              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
-            </summary>
-            <p className="pb-4 text-[14px] leading-relaxed text-muted-foreground">{x.a}</p>
-          </details>
-        ))}
+    <li className="border-b border-border/70 last:border-b-0">
+      <h3>
+        <button
+          type="button"
+          id={`${id}-q`}
+          aria-expanded={open}
+          aria-controls={`${id}-a`}
+          onClick={onToggle}
+          className="group flex w-full items-start justify-between gap-6 py-5 text-left text-[16px] font-medium leading-snug text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/40"
+        >
+          <span>{item.q}</span>
+          <Plus
+            className={cn(
+              'mt-0.5 h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-300 ease-out group-hover:text-primary motion-reduce:transition-none',
+              open && 'rotate-45 text-primary',
+            )}
+            strokeWidth={1.5}
+            aria-hidden
+          />
+        </button>
+      </h3>
+      {/* Плавное раскрытие: строка сетки 0fr → 1fr, без замера высоты */}
+      <div
+        id={`${id}-a`}
+        role="region"
+        aria-labelledby={`${id}-q`}
+        className={cn(
+          'grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none',
+          open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+        )}
+      >
+        <div className="overflow-hidden" aria-hidden={!open}>
+          <p className="max-w-[65ch] pb-5 pr-10 text-[15px] leading-relaxed text-foreground/75">{item.a}</p>
+        </div>
       </div>
-      {items.length > visible.length ? (
-        <button type="button" onClick={() => setShowAll(true)} className="inline-flex min-h-11 items-center text-[14px] font-medium text-primary hover:underline">
-          Ещё вопросы ({items.length - visible.length})
+    </li>
+  );
+}
+
+/**
+ * Частые вопросы: поиск, быстрые ответы чипами и аккордеон с плавным раскрытием.
+ * «Ассистент» отвечает только готовыми ответами из этого же списка; не нашёл — предлагает
+ * спросить менеджера (заявка на странице) или написать в Telegram.
+ */
+export function ComplexFaq({
+  items,
+  onAskManager,
+  telegramUrl,
+}: {
+  items: { q: string; a: string }[];
+  onAskManager?: () => void;
+  telegramUrl?: string | null;
+}) {
+  const uid = useId();
+  const [query, setQuery] = useState('');
+  const [openSet, setOpenSet] = useState<Set<number>>(() => new Set());
+  const [showAll, setShowAll] = useState(false);
+  const [picked, setPicked] = useState<number | null>(null);
+
+  const indexed = useMemo(() => items.map((item, index) => ({ ...item, index })), [items]);
+  const results = useMemo(() => {
+    if (!query.trim()) return indexed;
+    const found = searchFaq(items, query);
+    return found.map((f) => indexed[items.indexOf(f)]);
+  }, [items, indexed, query]);
+
+  const searching = query.trim().length > 0;
+  // Прятать меньше трёх вопросов за кнопкой «Ещё» нет смысла — показываем всё сразу
+  const collapsible = !searching && results.length - FAQ_VISIBLE >= 3;
+  const visible = showAll || !collapsible ? results : results.slice(0, FAQ_VISIBLE);
+  const chips = items.slice(0, FAQ_CHIPS).map((x, i) => ({ i, label: faqChipLabel(x.q) }));
+  const answer = picked != null ? items[picked] : null;
+
+  const toggle = (i: number) =>
+    setOpenSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+
+  const askButtons = (
+    <div className="flex flex-wrap gap-2">
+      {onAskManager ? (
+        <button type="button" onClick={onAskManager} className={btnClass('primary', { className: 'min-h-11' })}>
+          Спросить менеджера
         </button>
       ) : null}
+      {telegramUrl ? (
+        <a
+          href={telegramUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-4 text-[14px] font-medium text-foreground transition-colors hover:border-foreground/30"
+        >
+          <Send className="h-4 w-4" strokeWidth={1.5} aria-hidden />
+          Telegram
+        </a>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-14">
+      <div className="min-w-0">
+        <label htmlFor={`${uid}-search`} className="sr-only">
+          Поиск по вопросам
+        </label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          <input
+            id={`${uid}-search`}
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setShowAll(false);
+            }}
+            placeholder="Найти ответ: ипотека, сдача, отделка"
+            autoComplete="off"
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              // Enter — раскрываем самый похожий готовый ответ, если он есть
+              const best = bestFaqAnswer(items, query);
+              if (best) setOpenSet((prev) => new Set(prev).add(items.indexOf(best)));
+            }}
+            className="h-12 w-full rounded-xl border border-input bg-background pl-10 pr-4 text-[15px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-focus/40"
+          />
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {searching ? `Найдено вопросов: ${results.length}` : ''}
+        </p>
+
+        {results.length ? (
+          <ul className="mt-2 border-t border-border/70">
+            {visible.map((x) => (
+              <FaqRow
+                key={x.index}
+                id={`${uid}-${x.index}`}
+                item={x}
+                open={openSet.has(x.index) || (searching && results.length === 1)}
+                onToggle={() => toggle(x.index)}
+              />
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-6 border-t border-border/70 pt-6">
+            <p className="text-[16px] font-medium text-foreground">Готового ответа на «{query.trim()}» нет</p>
+            <p className="mt-1 text-[14px] text-muted-foreground">Менеджер ответит по этому комплексу — обычно в течение рабочего дня.</p>
+            <div className="mt-4">{askButtons}</div>
+          </div>
+        )}
+
+        {results.length > visible.length ? (
+          <button type="button" onClick={() => setShowAll(true)} className="mt-4 inline-flex min-h-11 items-center text-[14px] font-medium text-primary hover:underline">
+            Ещё вопросы ({results.length - visible.length})
+          </button>
+        ) : null}
+      </div>
+
+      <aside className="lg:sticky lg:top-36 lg:self-start" aria-labelledby={`${uid}-quick`}>
+        <h3 id={`${uid}-quick`} className="text-[15px] font-semibold text-foreground">
+          Быстрые ответы
+        </h3>
+        <p className="mt-1 text-[13px] text-muted-foreground">Ответы из этого раздела — нажмите на вопрос.</p>
+        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Готовые вопросы">
+          {chips.map((c) => (
+            <button
+              key={c.i}
+              type="button"
+              aria-pressed={picked === c.i}
+              onClick={() => setPicked((p) => (p === c.i ? null : c.i))}
+              className={cn(
+                'inline-flex min-h-10 items-center rounded-full border px-3.5 text-left text-[14px] leading-tight transition-colors',
+                picked === c.i
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-border bg-background text-foreground hover:border-foreground/40',
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div aria-live="polite">
+          {answer ? (
+            <div key={picked} className="mt-5 border-l-2 border-primary pl-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
+              <p className="text-[14px] font-medium text-foreground">{answer.q}</p>
+              <p className="mt-2 text-[14px] leading-relaxed text-foreground/75">{answer.a}</p>
+            </div>
+          ) : null}
+        </div>
+        {onAskManager || telegramUrl ? (
+          <div className="mt-8 border-t border-border/70 pt-5">
+            <p className="mb-3 text-[14px] text-foreground">Не нашли ответ?</p>
+            {askButtons}
+          </div>
+        ) : null}
+      </aside>
     </div>
   );
 }

@@ -1,10 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { settingOptional, useSiteSettings } from '@/redesign/hooks/useSiteSettings';
 import { typo } from '@/shared/lib/typography';
+import { formatSliderPrice } from '@/redesign/lib/display-price';
 import {
   calcMortgage,
+  DEFAULT_MORTGAGE_PROGRAMS,
+  DEFAULT_MORTGAGE_RATES_SOURCE,
   formatRate,
   MORTGAGE_DEFAULT_DOWN_PCT,
   MORTGAGE_DEFAULT_YEARS,
@@ -33,6 +36,46 @@ const MAX_PRICE = 500_000_000;
 const MAX_DOWN_PCT = 90;
 const DEFAULT_DOWN_PCT = MORTGAGE_DEFAULT_DOWN_PCT;
 const DEFAULT_YEARS = MORTGAGE_DEFAULT_YEARS;
+
+/** Подпись прямо у платежа: коротко и на виду */
+export const MORTGAGE_ESTIMATE_LABEL = 'Ориентировочный расчёт, не оферта';
+
+/** Льготная ставка семейной ипотеки действует не дольше 15 лет */
+const FAMILY_MAX_YEARS = 15;
+
+/**
+ * Границы ползунка цены: от 1 млн до двух цен объекта (не меньше 30 млн), шаг 100 тыс.
+ * Цена объекта всегда внутри диапазона.
+ */
+export function priceSliderRange(price: number): { min: number; max: number; step: number } {
+  const step = 100_000;
+  const base = Number.isFinite(price) && price > 0 ? price : DEFAULT_PRICE;
+  const max = Math.min(MAX_PRICE, Math.max(30_000_000, Math.ceil((base * 2) / step) * step));
+  return { min: 1_000_000, max, step };
+}
+
+/** Доли «взнос / кредит / переплата» для полосы под платежом, в процентах от всех выплат */
+export function paymentShares(down: number, loan: number, overpayment: number): { down: number; loan: number; over: number } {
+  const total = Math.max(0, down) + Math.max(0, loan) + Math.max(0, overpayment);
+  if (total <= 0) return { down: 0, loan: 0, over: 0 };
+  const pct = (n: number) => Math.round((Math.max(0, n) / total) * 1000) / 10;
+  return { down: pct(down), loan: pct(loan), over: pct(overpayment) };
+}
+
+/** Ползунок с заполненной частью дорожки: тонкая линия и кольцо-ручка, без системного вида */
+const rangeClass =
+  'h-11 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-none ' +
+  '[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[image:var(--fill)] ' +
+  '[&::-webkit-slider-thumb]:-mt-[7px] [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-primary [&::-webkit-slider-thumb]:bg-background [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:duration-150 hover:[&::-webkit-slider-thumb]:scale-110 focus-visible:[&::-webkit-slider-thumb]:ring-4 focus-visible:[&::-webkit-slider-thumb]:ring-focus/30 ' +
+  '[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[image:var(--fill)] ' +
+  '[&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-primary [&::-moz-range-thumb]:bg-background';
+
+const fillStyle = (value: number, min: number, max: number) => {
+  const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
+  return {
+    ['--fill' as string]: `linear-gradient(to right, hsl(var(--primary)) ${pct}%, hsl(var(--border)) ${pct}%)`,
+  } as CSSProperties;
+};
 
 export const MORTGAGE_DISCLAIMER =
   'Расчёт предварительный, не является офертой. Точную ставку и условия подтвердит банк.';
@@ -113,8 +156,15 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
 
   const downRub = Math.round((priceRub * downPct) / 100);
   const result = calcMortgage({ price: priceRub, downPayment: downRub, years, ratePct: rate });
+  const priceRange = useMemo(() => priceSliderRange(price && price > 0 ? price : DEFAULT_PRICE), [price]);
+  const shares = paymentShares(downRub, result.loanAmount, result.overpayment);
+  const usesDefaultPrograms = programs === DEFAULT_MORTGAGE_PROGRAMS;
 
   const pickedLabel = picked ? picked.slice(2) : null;
+  const familyTermNote =
+    pickedLabel && /семейн/i.test(pickedLabel) && years > FAMILY_MAX_YEARS
+      ? `Льготная ставка — не дольше ${FAMILY_MAX_YEARS} лет, дальше условия банка`
+      : null;
   const leadSummary = [
     `Калькулятор: цена ${formatRub(priceRub)}`,
     `взнос ${Math.round(downPct)} % (${formatRub(downRub)})`,
@@ -150,6 +200,22 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
           placeholder="6 000 000"
           onChange={(e) => setPriceRub(Math.min(digitsOnly(e.target.value), MAX_PRICE))}
         />
+        <input
+          type="range"
+          min={priceRange.min}
+          max={priceRange.max}
+          step={priceRange.step}
+          value={Math.min(Math.max(priceRub, priceRange.min), priceRange.max)}
+          aria-label="Стоимость квартиры"
+          aria-valuetext={formatRub(priceRub)}
+          onChange={(e) => setPriceRub(Number(e.target.value))}
+          className={cn('mt-1', rangeClass)}
+          style={fillStyle(priceRub, priceRange.min, priceRange.max)}
+        />
+        <div className="-mt-1 flex justify-between text-xs tabular-nums text-muted-foreground" aria-hidden>
+          <span>{formatSliderPrice(priceRange.min)}</span>
+          <span>{formatSliderPrice(priceRange.max)}</span>
+        </div>
       </Field>
 
       <Field
@@ -180,7 +246,8 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
           aria-label="Первоначальный взнос, процентов"
           aria-valuetext={`${Math.round(downPct)} %`}
           onChange={(e) => setDownPct(Number(e.target.value))}
-          className="mt-3 h-6 w-full cursor-pointer accent-primary"
+          className={cn('mt-1', rangeClass)}
+          style={fillStyle(downPct, 0, MAX_DOWN_PCT)}
         />
       </Field>
 
@@ -203,8 +270,10 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
             value={years}
             aria-valuetext={`${years} ${yearsWord(years)}`}
             onChange={(e) => setYears(Number(e.target.value))}
-            className="h-12 w-full cursor-pointer accent-primary"
+            className={rangeClass}
+            style={fillStyle(years, 1, 30)}
           />
+          {familyTermNote ? <p className="mt-1 text-xs text-muted-foreground">{familyTermNote}</p> : null}
         </Field>
 
         <Field label="Ставка, % годовых" htmlFor={ids.rate}>
@@ -284,25 +353,50 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
   );
 
   const summary = (
-    <div className="flex flex-col rounded-2xl bg-surface-soft p-4 sm:p-5" aria-live="polite">
-      <p className="text-sm text-muted-foreground">Ежемесячный платёж</p>
-      <p className="text-price mt-1 text-[28px] leading-tight text-foreground sm:text-[32px]">
+    <div className="flex flex-col rounded-2xl border border-border bg-background p-4 sm:p-6" aria-live="polite">
+      <p className="text-sm text-muted-foreground">Платёж в месяц</p>
+      <p className="mt-1 text-[32px] font-semibold leading-none tracking-tight text-foreground tabular-nums sm:text-[40px]">
         {result.loanAmount > 0 ? formatRub(result.monthlyPayment) : '—'}
       </p>
+      <p className="mt-2 text-xs text-muted-foreground">{MORTGAGE_ESTIMATE_LABEL}</p>
       {result.loanAmount <= 0 ? (
-        <p className="mt-1 text-sm text-muted-foreground">Взнос покрывает стоимость — кредит не нужен.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Взнос покрывает стоимость — кредит не нужен.</p>
       ) : null}
 
-      <dl className="mt-4 grid gap-2 border-t border-border pt-4 text-sm">
+      {result.loanAmount > 0 ? (
+        // Из чего складываются все выплаты: взнос, тело кредита, проценты
+        <div className="mt-5" aria-hidden>
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-border">
+            <span className="h-full bg-foreground/25 transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${shares.down}%` }} />
+            <span className="h-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${shares.loan}%` }} />
+            <span className="h-full bg-primary/40 transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${shares.over}%` }} />
+          </div>
+        </div>
+      ) : null}
+
+      <dl className="mt-4 grid gap-2.5 text-sm">
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">Сумма кредита</dt>
+          <dt className="flex items-center gap-2 text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-foreground/25" aria-hidden />
+            Первоначальный взнос
+          </dt>
+          <dd className="font-semibold tabular-nums">{formatRub(downRub)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <dt className="flex items-center gap-2 text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+            Сумма кредита
+          </dt>
           <dd className="font-semibold tabular-nums">{formatRub(result.loanAmount)}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">Переплата</dt>
+          <dt className="flex items-center gap-2 text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-primary/40" aria-hidden />
+            Переплата по процентам
+          </dt>
           <dd className="font-semibold tabular-nums">{formatRub(result.overpayment)}</dd>
         </div>
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5">
           <dt className="text-muted-foreground">Ставка</dt>
           <dd className="font-semibold tabular-nums">{formatRate(rate)}</dd>
         </div>
@@ -314,6 +408,15 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
         </Button>
       ) : null}
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{typo(MORTGAGE_DISCLAIMER)}</p>
+      {usesDefaultPrograms ? (
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          {DEFAULT_MORTGAGE_RATES_SOURCE.label.replace(/, по данным РИА Новости$/, '')}, по данным{' '}
+          <a href={DEFAULT_MORTGAGE_RATES_SOURCE.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+            РИА Новости
+          </a>
+          .
+        </p>
+      ) : null}
     </div>
   );
 
