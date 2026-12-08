@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ImagePlus, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, ImagePlus, Loader2, MapPin, Plus, Save, Trash2 } from 'lucide-react';
 import { declarationsToText, parseComplexContent, parseDeclarationLine } from '@/redesign/lib/complex-content';
 import { GALLERY_KINDS, GALLERY_KIND_LABEL, kindOf, type GalleryKind, type GalleryKinds } from '@/redesign/lib/gallery-kinds';
-import { apiGet, apiPost, apiPostForm, apiUrl, getAccessToken } from '@/lib/api';
+import { apiGet, apiPost, apiPostForm, apiPut } from '@/lib/api';
+import { adminErrorText } from '@/admin/lib/admin-error';
+import {
+  absoluteMediaUrl,
+  parseCoordinates,
+  splitCoordinatePair,
+  yandexMapsPointUrl,
+  yandexMapsSearchUrl,
+} from '@/admin/lib/block-editor-helpers';
 import { toast } from '@/components/ui/sonner';
 
 type BlockDetail = {
@@ -30,21 +38,6 @@ type BuilderOpt = { id: number; name: string; regionId: number };
 
 const numOrEmpty = (v: unknown) => (v == null || v === '' ? '' : String(Number(v)));
 
-async function apiPutJson<T>(path: string, body: unknown): Promise<T> {
-  const token = getAccessToken();
-  const res = await fetch(apiUrl(path), {
-    method: 'PUT',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
-}
 
 export default function AdminBlockEditor() {
   const { id } = useParams<{ id: string }>();
@@ -144,7 +137,7 @@ export default function AdminBlockEditor() {
       qc.invalidateQueries({ queryKey: ['admin', 'builders'] });
       toast.success(`Застройщик «${b.name}» добавлен`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Не удалось добавить застройщика'),
+    onError: (e) => toast.error('Не удалось добавить застройщика', { description: adminErrorText(e) }),
   });
 
   const uploadFile = async (file: File): Promise<string> => {
@@ -165,7 +158,7 @@ export default function AdminBlockEditor() {
         kind === 'gallery' ? { ...prev, gallery: [...prev.gallery, ...urls] } : { ...prev, masterplanUrl: urls[0] ?? prev.masterplanUrl },
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось загрузить фото');
+      toast.error('Не удалось загрузить фото', { description: adminErrorText(e, 'Попробуйте другой файл (JPG, PNG или WebP до 15 МБ)') });
     } finally {
       setExtraUploading(null);
     }
@@ -180,7 +173,7 @@ export default function AdminBlockEditor() {
       const url = rawUrl.startsWith('/') ? `${window.location.origin}${rawUrl}` : rawUrl;
       setForm((f) => ({ ...f, cover: url }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось загрузить фото');
+      toast.error('Не удалось загрузить фото', { description: adminErrorText(e, 'Попробуйте другой файл (JPG, PNG или WebP до 15 МБ)') });
     } finally {
       setUploading(false);
     }
@@ -188,6 +181,7 @@ export default function AdminBlockEditor() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      if (coords.kind === 'error') throw new Error(coords.message);
       const payload = {
         regionId: form.regionId,
         name: form.name.trim(),
@@ -221,26 +215,34 @@ export default function AdminBlockEditor() {
             .filter((x): x is NonNullable<typeof x> => x !== null)
             .map((x) => ({ label: x.label, url: x.url ?? undefined })),
         },
-        ...(form.latitude.trim() && form.longitude.trim()
-          ? { latitude: Number(form.latitude.replace(',', '.')), longitude: Number(form.longitude.replace(',', '.')) }
-          : {}),
+        ...(coords.kind === 'ok' ? { latitude: coords.lat, longitude: coords.lng } : {}),
       };
       const saved = isNew
         ? await apiPost<BlockDetail>('/admin/blocks', payload)
-        : await apiPutJson<BlockDetail>(`/admin/blocks/${id}`, payload);
+        : await apiPut<BlockDetail>(`/admin/blocks/${id}`, payload);
       const prevCover = block?.images?.find((i) => i.kind === 'RENDER')?.url ?? block?.images?.[0]?.url ?? '';
-      if (form.cover.trim() && form.cover.trim() !== prevCover) {
-        await apiPutJson(`/admin/blocks/${saved.id}/cover`, { url: form.cover.trim() });
+      // Фото из галереи, загруженное здесь, хранится как /uploads/…, а обложку API принимает только полной ссылкой
+      const coverAbs = absoluteMediaUrl(form.cover, window.location.origin);
+      if (coverAbs && coverAbs !== prevCover && form.cover.trim() !== prevCover) {
+        await apiPut(`/admin/blocks/${saved.id}/cover`, { url: coverAbs });
       }
       return saved;
     },
     onSuccess: (row) => {
       qc.invalidateQueries({ queryKey: ['admin', 'blocks'] });
       qc.invalidateQueries({ queryKey: ['admin', 'block'] });
-      toast.success('ЖК сохранён');
+      toast.success('ЖК сохранён', { description: 'Сайт покажет изменения в течение пары минут.' });
       navigate(`/admin/blocks/${row.id}`);
     },
+    onError: (e) => toast.error('Не удалось сохранить ЖК', { description: adminErrorText(e) }),
   });
+  const coords = parseCoordinates(form.latitude, form.longitude);
+  /** Вставили «44.89, 37.31» целиком в одно поле — раскладываем по двум */
+  const setCoord = (field: 'latitude' | 'longitude', value: string) => {
+    const pair = splitCoordinatePair(value);
+    if (pair) setForm((f) => ({ ...f, latitude: pair.lat, longitude: pair.lng }));
+    else setForm((f) => ({ ...f, [field]: value }));
+  };
 
   if (!isNew && isLoading) {
     return (
@@ -282,8 +284,9 @@ export default function AdminBlockEditor() {
           </select>
         </div>
         <div>
-          <label className="text-xs text-muted-foreground font-medium">Название *</label>
+          <label className="text-xs text-muted-foreground font-medium" htmlFor="be-name">Название (обязательно)</label>
           <input
+            id="be-name"
             type="text"
             className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
             value={form.name}
@@ -291,17 +294,26 @@ export default function AdminBlockEditor() {
           />
         </div>
         <div>
-          <label className="text-xs text-muted-foreground font-medium">Slug (пусто — сгенерировать)</label>
+          <label className="text-xs text-muted-foreground font-medium" htmlFor="be-slug">
+            Адрес страницы ЖК (латиницей, через дефис; пусто — сайт создаст из названия)
+          </label>
           <input
+            id="be-slug"
             type="text"
-            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+            className="mt-1 w-full border rounded-lg px-3 py-2 text-sm font-mono"
             value={form.slug}
             onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
           />
+          {!isNew ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Лучше не менять: старые ссылки на ЖК (в рекламе, мессенджерах, поиске) перестанут открываться.
+            </p>
+          ) : null}
         </div>
         <div>
-          <label className="text-xs text-muted-foreground font-medium">Статус</label>
+          <label className="text-xs text-muted-foreground font-medium" htmlFor="be-status">Статус</label>
           <select
+            id="be-status"
             className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
             value={form.status}
             onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
@@ -312,8 +324,9 @@ export default function AdminBlockEditor() {
           </select>
         </div>
         <div>
-          <label className="text-xs text-muted-foreground font-medium">Описание</label>
+          <label className="text-xs text-muted-foreground font-medium" htmlFor="be-desc">Описание</label>
           <textarea
+            id="be-desc"
             className="mt-1 w-full border rounded-lg px-3 py-2 text-sm min-h-[180px]"
             placeholder="2–4 абзаца своими словами, абзацы — через пустую строку. Без цен: цены показывает сайт."
             value={form.description}
@@ -409,13 +422,31 @@ export default function AdminBlockEditor() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-muted-foreground font-medium" htmlFor="be-lat">Широта</label>
-            <input id="be-lat" inputMode="decimal" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" placeholder="44.8956" value={form.latitude} onChange={(e) => setForm((f) => ({ ...f, latitude: e.target.value }))} />
+            <input id="be-lat" inputMode="decimal" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" placeholder="44.8956" value={form.latitude} onChange={(e) => setCoord('latitude', e.target.value)} />
           </div>
           <div>
             <label className="text-xs text-muted-foreground font-medium" htmlFor="be-lng">Долгота</label>
-            <input id="be-lng" inputMode="decimal" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" placeholder="37.3163" value={form.longitude} onChange={(e) => setForm((f) => ({ ...f, longitude: e.target.value }))} />
+            <input id="be-lng" inputMode="decimal" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" placeholder="37.3163" value={form.longitude} onChange={(e) => setCoord('longitude', e.target.value)} />
           </div>
-          <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">Точка ЖК на карте сайта. Координаты можно скопировать из Яндекс.Карт (правый клик → «Что здесь?»).</p>
+          {coords.kind === 'error' ? (
+            <p className="col-span-2 -mt-1 text-[12px] text-destructive" role="alert">{coords.message}</p>
+          ) : null}
+          <p className="col-span-2 -mt-1 text-[11px] text-muted-foreground">
+            Точка ЖК на карте сайта. В Яндекс.Картах нажмите на дом правой кнопкой → «Что здесь?» и скопируйте числа вида
+            «44.895600, 37.316300» — их можно вставить целиком в поле «Широта», сайт сам разложит по двум полям.
+          </p>
+          <div className="col-span-2 -mt-1 flex flex-wrap gap-2 text-[12px]">
+            {form.address.trim() ? (
+              <a className="inline-flex items-center gap-1 rounded-md border px-2 py-1 hover:bg-muted" href={yandexMapsSearchUrl(form.address)} target="_blank" rel="noopener noreferrer">
+                <MapPin className="h-3.5 w-3.5" aria-hidden /> Найти адрес на Яндекс.Картах
+              </a>
+            ) : null}
+            {coords.kind === 'ok' ? (
+              <a className="inline-flex items-center gap-1 rounded-md border px-2 py-1 hover:bg-muted" href={yandexMapsPointUrl(coords.lat, coords.lng)} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Проверить точку
+              </a>
+            ) : null}
+          </div>
         </div>
         <div>
           <label className="text-xs text-muted-foreground font-medium" htmlFor="be-cover">Обложка</label>
@@ -427,7 +458,7 @@ export default function AdminBlockEditor() {
               </div>
             ) : null}
             <div className="flex-1 space-y-2">
-              <input id="be-cover" type="url" className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="https://…" value={form.cover} onChange={(e) => setForm((f) => ({ ...f, cover: e.target.value }))} />
+              <input id="be-cover" type="text" className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Загрузите фото или выберите «Сделать обложкой» под фото ниже" value={form.cover} onChange={(e) => setForm((f) => ({ ...f, cover: e.target.value }))} />
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-muted">
                 {uploading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ImagePlus className="h-4 w-4" aria-hidden />}
                 Загрузить фото
@@ -578,18 +609,23 @@ export default function AdminBlockEditor() {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={!form.name.trim() || saveMutation.isPending}
-          onClick={() => saveMutation.mutate()}
-          className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-50"
-        >
-          {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Сохранить
-        </button>
-        {saveMutation.isError && (
-          <p className="text-sm text-destructive">Ошибка сохранения. Проверьте права (роль editor+) и данные.</p>
-        )}
+        {/* Форма длинная — кнопка сохранения всегда под рукой */}
+        <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-wrap items-center gap-3 rounded-b-2xl border-t bg-background/95 px-6 py-3 backdrop-blur">
+          <button
+            type="button"
+            disabled={!form.name.trim() || saveMutation.isPending || coords.kind === 'error'}
+            onClick={() => saveMutation.mutate()}
+            className="inline-flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-xl text-sm font-medium disabled:opacity-50"
+          >
+            {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Сохранить
+          </button>
+          {!form.name.trim() ? <span className="text-xs text-muted-foreground">Укажите название ЖК</span> : null}
+          {coords.kind === 'error' ? <span className="text-xs text-destructive">Исправьте координаты</span> : null}
+          {saveMutation.isError ? (
+            <p className="w-full text-sm text-destructive" role="alert">{adminErrorText(saveMutation.error)}</p>
+          ) : null}
+        </div>
       </div>
     </div>
   );

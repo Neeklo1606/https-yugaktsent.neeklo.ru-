@@ -19,6 +19,7 @@ import {
   DEFAULT_INTEGRATION_SITE_SETTINGS,
   DEFAULT_SEO_SITE_SETTINGS,
   DEFAULT_SEO_LANDING_SETTINGS,
+  DEFAULT_MORTGAGE_SITE_SETTINGS,
   INTEGRATIONS_SITE_SETTINGS_GROUP,
 } from './content-defaults';
 import {
@@ -27,6 +28,7 @@ import {
   leadProcessorFlags,
   type LeadChannelSettings,
 } from './lead-processors';
+import { mortgageSettingError } from './mortgage-settings.util';
 
 type NavItemTree = NavigationItem & { children: NavItemTree[] };
 
@@ -34,7 +36,13 @@ const homepageDefaultsByKey = new Map(DEFAULT_HOMEPAGE_SITE_SETTINGS.map((r) => 
 const integrationDefaultsByKey = new Map(DEFAULT_INTEGRATION_SITE_SETTINGS.map((r) => [r.key, r]));
 const integrationKeys = new Set(integrationDefaultsByKey.keys());
 const analyticsDefaultsByKey = new Map(DEFAULT_ANALYTICS_SITE_SETTINGS.map((r) => [r.key, r]));
-const settingDefaultsByKey = new Map([...homepageDefaultsByKey, ...integrationDefaultsByKey, ...analyticsDefaultsByKey]);
+const mortgageDefaultsByKey = new Map(DEFAULT_MORTGAGE_SITE_SETTINGS.map((r) => [r.key, r]));
+const settingDefaultsByKey = new Map([
+  ...homepageDefaultsByKey,
+  ...integrationDefaultsByKey,
+  ...analyticsDefaultsByKey,
+  ...mortgageDefaultsByKey,
+]);
 /** Эксперты (/experts/:slug) — один JSON в site_settings; правится только через /admin/content/experts. */
 const EXPERTS_SETTING_KEY = 'experts_json';
 const EXPERTS_SETTING_GROUP = 'experts';
@@ -89,7 +97,7 @@ export class ContentService implements OnModuleInit {
 
   /** Telegram и др.: строки в БД, правки только из админки (не .env). */
   private async ensureAnalyticsSiteSettings() {
-    for (const row of [...DEFAULT_ANALYTICS_SITE_SETTINGS, ...DEFAULT_COMPANY_LEGAL_SITE_SETTINGS]) {
+    for (const row of [...DEFAULT_ANALYTICS_SITE_SETTINGS, ...DEFAULT_COMPANY_LEGAL_SITE_SETTINGS, ...DEFAULT_MORTGAGE_SITE_SETTINGS]) {
       await this.prisma.siteSetting.upsert({ where: { key: row.key }, update: {}, create: row });
     }
   }
@@ -388,6 +396,10 @@ export class ContentService implements OnModuleInit {
       if (!integrationKeys.has(key)) return true;
       return ctx.requesterRole === 'admin';
     });
+    for (const { key, value } of filtered) {
+      const err = mortgageSettingError(key, value);
+      if (err) throw new BadRequestException(err);
+    }
 
     await this.prisma.$transaction(
       filtered.map(({ key, value }) => {

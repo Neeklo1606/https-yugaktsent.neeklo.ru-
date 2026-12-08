@@ -221,3 +221,52 @@ export function expertPhotoSources(url?: string): { webp?: string; jpg?: string 
 export function absoluteSiteUrl(url: string): string {
   return /^https?:\/\//i.test(url) ? url : `${SITE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 }
+
+/* ─── Новый сотрудник (админка → «Эксперты» → «Добавить сотрудника») ─── */
+
+const TRANSLIT: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l',
+  м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh',
+  щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+/** «Анна Петрова» → «anna-petrova» (адрес /experts/anna-petrova) */
+export function slugifyExpertName(fullName: string): string {
+  const s = fullName
+    .toLowerCase()
+    .replace(/[а-яё]/g, (c) => TRANSLIT[c] ?? c)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return s || 'sotrudnik';
+}
+
+/**
+ * Карточка нового сотрудника: адрес из имени (без повторов), в «Команду» на «О компании»
+ * попадёт, как только редактор включит «Страница опубликована».
+ */
+export function newExpertProfile(fullName: string, takenSlugs: Iterable<string>): ExpertProfile {
+  const taken = new Set(takenSlugs);
+  const base = slugifyExpertName(fullName);
+  let slug = base;
+  for (let i = 2; taken.has(slug); i += 1) slug = `${base}-${i}`;
+  const name = fullName.trim().replace(/\s+/g, ' ');
+  return {
+    slug,
+    fullName: name,
+    role: '',
+    city: 'Анапа',
+    intro: '',
+    about: [],
+    projects: [],
+    links: [],
+    videos: [],
+    guides: [],
+    phones: [],
+    primaryCta: 'lead_form',
+    showOnTeamPage: true,
+    seo: { title: '', description: '' },
+    published: false,
+  };
+}

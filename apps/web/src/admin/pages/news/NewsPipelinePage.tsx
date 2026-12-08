@@ -234,16 +234,16 @@ export default function NewsPipelinePage() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Newspaper className="w-7 h-7" />
-            Новости — пайплайн
+            Импорт и рерайт
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">Импорт → AI рерайт → публикация</p>
+          <p className="text-sm text-muted-foreground mt-1">Импорт из Telegram → переписать нейросетью → опубликовать</p>
         </div>
         <Link
           to="/admin/settings/ai"
           className="inline-flex items-center gap-2 text-sm px-3 py-2 rounded-xl border hover:bg-muted/50"
         >
           <Sparkles className="w-4 h-4" />
-          Настройки AI
+          Настройки нейросетей
         </Link>
       </div>
 
@@ -313,7 +313,7 @@ export default function NewsPipelinePage() {
             );
           })}
           {channels.length === 0 && (
-            <p className="text-sm text-muted-foreground col-span-full">Добавьте Telegram-каналы в настройках ниже (legacy блок).</p>
+            <p className="text-sm text-muted-foreground col-span-full">Telegram-каналы добавляются в разделе «Дополнительно: подключение Telegram…» ниже.</p>
           )}
         </div>
       </section>
@@ -348,7 +348,9 @@ export default function NewsPipelinePage() {
         <button
           type="button"
           disabled={deleteBulkMutation.isPending || selected.size === 0}
-          onClick={() => deleteBulkMutation.mutate(selectedIds)}
+          onClick={() => {
+            if (window.confirm(`Удалить выбранные новости (${selectedIds.length})? С сайта они пропадут сразу.`)) deleteBulkMutation.mutate(selectedIds);
+          }}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm text-destructive disabled:opacity-50"
         >
           <Trash2 className="w-3.5 h-3.5" /> Удалить
@@ -454,7 +456,7 @@ export default function NewsPipelinePage() {
                       <div className="font-medium line-clamp-2">{row.title}</div>
                       {row.rewriteTokens != null && (
                         <div className="text-xs text-muted-foreground mt-0.5">
-                          {row.aiProvider} · {row.rewriteTokens} tok
+                          {row.aiProvider} · {row.rewriteTokens} токенов
                           {row.rewriteCostUsd && ` · $${Number(row.rewriteCostUsd).toFixed(4)}`}
                         </div>
                       )}
@@ -475,7 +477,7 @@ export default function NewsPipelinePage() {
                       <div className="flex justify-end gap-1 flex-wrap">
                         <button
                           type="button"
-                          title="Рерайт"
+                          title="Переписать нейросетью"
                           disabled={rewriteMutation.isPending}
                           onClick={() => rewriteMutation.mutate(row.id)}
                           className="p-2 rounded-lg hover:bg-muted"
@@ -540,7 +542,7 @@ export default function NewsPipelinePage() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4">
           <div className="bg-background rounded-2xl border w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="sticky top-0 bg-background border-b px-5 py-4 flex justify-between items-center">
-              <h3 className="font-semibold">Редактор</h3>
+              <h3 className="font-semibold">Редактирование</h3>
               <button type="button" onClick={() => setEditor(null)} className="text-sm text-muted-foreground">
                 Закрыть
               </button>
@@ -581,11 +583,11 @@ function EditorForm({
         <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full border rounded-xl px-3 py-2 mt-1 text-sm" />
       </div>
       <div>
-        <label className="text-sm font-medium">Slug</label>
+        <label className="text-sm font-medium">Адрес страницы</label>
         <input value={slug} onChange={(e) => setSlug(e.target.value)} className="w-full border rounded-xl px-3 py-2 mt-1 text-sm font-mono" />
       </div>
       <div>
-        <label className="text-sm font-medium">Оригинал</label>
+        <label className="text-sm font-medium">Исходный текст</label>
         <textarea
           value={originalText}
           onChange={(e) => setOriginalText(e.target.value)}
@@ -594,7 +596,7 @@ function EditorForm({
         />
       </div>
       <div>
-        <label className="text-sm font-medium">Текст (рерайт)</label>
+        <label className="text-sm font-medium">Текст для сайта</label>
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -604,7 +606,7 @@ function EditorForm({
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <label className="text-sm font-medium">SEO title</label>
+          <label className="text-sm font-medium">SEO-заголовок</label>
           <input value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} className="w-full border rounded-xl px-3 py-2 mt-1 text-sm" />
         </div>
         <div>
@@ -613,7 +615,7 @@ function EditorForm({
         </div>
       </div>
       <div>
-        <label className="text-sm font-medium">SEO description</label>
+        <label className="text-sm font-medium">SEO-описание</label>
         <textarea
           value={seoDescription}
           onChange={(e) => setSeoDescription(e.target.value)}
@@ -637,12 +639,13 @@ function EditorForm({
               .split(',')
               .map((t) => t.trim())
               .filter(Boolean),
-            workflowStatus: 'DRAFT',
+            // Опубликованная новость остаётся опубликованной, иначе статус «Черновик» спорил бы с сайтом
+            ...(row.isPublished ? {} : { workflowStatus: 'DRAFT' }),
           })
         }
         className="w-full py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50"
       >
-        {saving ? 'Сохранение…' : 'Сохранить черновик'}
+        {saving ? 'Сохранение…' : row.isPublished ? 'Сохранить' : 'Сохранить черновик'}
       </button>
     </div>
   );

@@ -24,7 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { btnClass } from '@/redesign/lib/button-styles';
-import { ApiError, apiPostForm } from '@/lib/api';
+import { apiPostForm } from '@/lib/api';
+import { adminErrorText } from '@/admin/lib/admin-error';
 import MediaPickerDialog from '@/admin/components/MediaPickerDialog';
 import ExpertAvatar from '@/shared/experts/ExpertAvatar';
 import ExpertLinkIcon from '@/shared/experts/ExpertLinkIcon';
@@ -211,9 +212,24 @@ export default function AdminExpertEditor() {
         }
       },
       onError: (e) => {
-        toast.error('Не удалось сохранить', { description: e instanceof ApiError || e instanceof Error ? e.message : 'Ошибка сети' });
+        toast.error('Не удалось сохранить', { description: adminErrorText(e) });
       },
     });
+  };
+
+  const removeExpert = () => {
+    if (!editable || !experts) return;
+    if (!window.confirm(`Удалить сотрудника «${stored?.fullName || slug}»? Его страница ${expertPath(slug)} и QR-код перестанут работать. Отменить это нельзя.`)) return;
+    saveMutation.mutate(
+      experts.filter((e) => e.slug !== slug),
+      {
+        onSuccess: () => {
+          toast.success('Сотрудник удалён');
+          navigate('/admin/experts', { replace: true });
+        },
+        onError: (e) => toast.error('Не удалось удалить', { description: adminErrorText(e) }),
+      },
+    );
   };
 
   const reset = () => {
@@ -242,7 +258,7 @@ export default function AdminExpertEditor() {
       set('photoUrl', res.url);
       toast.success('Фото загружено', { description: 'Нажмите «Сохранить», чтобы оно появилось на сайте.' });
     } catch (e) {
-      toast.error('Не удалось загрузить фото', { description: e instanceof Error ? e.message : 'Ошибка сети' });
+      toast.error('Не удалось загрузить фото', { description: adminErrorText(e, 'Попробуйте другой файл') });
     } finally {
       setPhotoUploading(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -546,7 +562,7 @@ export default function AdminExpertEditor() {
 
           <Panel title="Адрес страницы и SEO">
             <Field
-              label="Адрес (slug)"
+              label="Адрес страницы (латиницей)"
               htmlFor="ex-slug"
               error={!SLUG_RE.test(draft.slug) ? 'Только латиница, цифры и дефис' : null}
               hint={draft.published && !slugUnlocked ? 'Страница опубликована: на этот адрес уже ведут QR-коды. Менять только с редиректом со старого адреса.' : undefined}
@@ -602,6 +618,14 @@ export default function AdminExpertEditor() {
             ) : (
               <p className="text-[12px] text-success">Ошибок нет: ссылки и поля в порядке.</p>
             )}
+            {draft.published && (!draft.role.trim() || !draft.photoUrl) ? (
+              <p className="text-[12px] text-muted-foreground">
+                Совет: {!draft.photoUrl ? 'загрузите фото' : 'укажите должность'} — без этого карточка в «Команде» выглядит пустой.
+              </p>
+            ) : null}
+            <button type="button" onClick={removeExpert} disabled={!editable} className="justify-self-start text-[12px] text-destructive underline-offset-2 hover:underline disabled:opacity-50">
+              Удалить сотрудника
+            </button>
           </Panel>
           <Panel title="QR-код">
             <div className="mx-auto aspect-square w-40 overflow-hidden rounded-lg border border-border bg-white p-1.5">

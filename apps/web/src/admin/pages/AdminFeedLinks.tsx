@@ -10,6 +10,7 @@ import { useAuth } from '@/shared/hooks/useAuth';
 import AdminLoadingState from '@/admin/components/AdminLoadingState';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { adminErrorText } from '@/admin/lib/admin-error';
 
 type FeedRegion = {
   id: number;
@@ -405,7 +406,7 @@ export default function AdminFeedLinks() {
       await qc.invalidateQueries({ queryKey: ['admin', 'feed-links'] });
     },
     onError: (e) => {
-      toast.error(e instanceof Error ? e.message : 'Не удалось запустить синхронизацию');
+      toast.error('Не удалось запустить обновление', { description: adminErrorText(e) });
     },
   });
 
