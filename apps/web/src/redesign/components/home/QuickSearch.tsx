@@ -16,6 +16,7 @@ import { resetFiltersForObjectType } from '@/redesign/lib/catalog-filter-config'
 import { useHomeFilterOptions } from '@/redesign/hooks/useHomeFilterOptions';
 import { defaultFilters, type CatalogFilters, type MarketType, type ObjectType } from '@/redesign/data/types';
 import { cityLocative } from '@/redesign/lib/city-case';
+import { BUDGET_PRESETS, activeBudgetPreset, customBudgetLabel, toggleBudgetPreset } from '@/redesign/lib/quick-pick';
 
 const ROOMS: { room: number; label: string }[] = [
   { room: 0, label: 'Студия' },
@@ -112,7 +113,7 @@ const InlineRoomChips = ({ value, onToggle, className }: { value: number[]; onTo
           className={cn(
             'h-10 min-w-10 flex-1 rounded-lg border px-2 text-[14px] font-medium transition-colors lg:h-11 lg:min-w-11 lg:flex-none lg:px-3 lg:text-[15px]',
             room === 0 && 'flex-[1.7] lg:flex-none',
-            on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card text-foreground hover:border-primary/40',
+            on ? 'border-primary bg-primary/[0.08] text-primary' : 'border-input bg-card text-foreground hover:border-primary/40',
           )}
         >
           {label}
@@ -145,15 +146,18 @@ function quickLinkHref(link: (typeof QUICK_LINKS)[number], regionId: number | nu
   return `/catalog?${sp.toString()}`;
 }
 
+/** Под карточкой подбора на телефоне — только то, чего нет в чипах (комнаты и бюджет уже выбираются выше) */
+const DUPLICATED_BY_QUICK_PICK = new Set(['Студии', '1-комнатные', 'До 8 млн']);
+
 const QuickLinks = ({ regionId, tone }: { regionId: number | null | undefined; tone: 'onImage' | 'plain' }) => (
-  <nav aria-label="Быстрый подбор" className="mt-3">
+  <nav aria-label="Быстрые ссылки" className="mt-3">
     <ul className="flex flex-wrap gap-2">
-      {QUICK_LINKS.map((l) => (
+      {QUICK_LINKS.filter((l) => tone === 'onImage' || !DUPLICATED_BY_QUICK_PICK.has(l.label)).map((l) => (
         <li key={l.label}>
           <Link
             to={quickLinkHref(l, regionId)}
             className={cn(
-              'inline-flex h-9 items-center rounded-full border px-3.5 text-[14px] font-medium transition-colors',
+              'press inline-flex h-9 items-center rounded-full border px-3.5 text-[14px] font-medium transition-colors',
               tone === 'onImage'
                 ? 'border-white/30 bg-black/25 text-white backdrop-blur-sm hover:bg-black/40'
                 : 'border-border bg-card text-foreground hover:border-primary/40 hover:text-primary',
@@ -457,8 +461,26 @@ const QuickSearch = ({ variant = 'below' }: { variant?: Variant }) => {
     );
   }
 
+  /*
+   * Телефон и планшет: быстрый подбор в три касания — город → комнаты → бюджет.
+   * Счётчик на кнопке пересчитывается после каждого выбора; точная цена, площадь и этаж — в «Параметрах».
+   */
+  const budgetId = activeBudgetPreset(filters);
+  const customBudget = customBudgetLabel(filters);
+  const pickChip = (on: boolean) =>
+    cn(
+      'press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium transition-colors',
+      on ? 'border-primary bg-primary/[0.08] text-primary' : 'border-input bg-card text-foreground hover:border-primary/40',
+    );
+  const shortSubmit =
+    filters.search.trim() || total == null
+      ? submitLabel
+      : total === 0
+        ? 'Ничего не найдено — измените выбор'
+        : `Показать ${total.toLocaleString('ru-RU')} ${isFlats ? plural(total, 'квартиру', 'квартиры', 'квартир') : plural(total, 'объект', 'объекта', 'объектов')}`;
+
   return (
-    <section aria-label="Поиск недвижимости" className="container-page relative z-20 -mt-5">
+    <section aria-label="Быстрый подбор" className="container-page relative z-20 -mt-5">
       <div className="rounded-sheet border border-border bg-card p-3 shadow-raised sm:p-4">
         {marketTabs ? <div className="mb-2.5">{marketTabs}</div> : null}
         <div className="flex gap-2">
@@ -474,20 +496,62 @@ const QuickSearch = ({ variant = 'below' }: { variant?: Variant }) => {
               {filters.search || 'ЖК, улица или застройщик'}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => go('/map')}
+            aria-label="Выбрать ЖК на карте"
+            title="Выбрать ЖК на карте"
+            className={btnClass('secondary', { className: 'w-11 shrink-0 !px-0 max-lg:h-10' })}
+          >
+            <MapIcon />
+          </button>
           {paramsButton}
         </div>
+
+        {regionRows.length > 1 ? (
+          <div role="radiogroup" aria-label="Город" className="-mx-3 mt-2.5 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 scrollbar-hide sm:-mx-4 sm:px-4">
+            {regionRows.map((r) => {
+              const on = r.id === regionId;
+              return (
+                <button key={r.id} type="button" role="radio" aria-checked={on} onClick={() => setRegionId(r.id)} className={pickChip(on)}>
+                  {on ? <MapPin className="h-3.5 w-3.5" aria-hidden /> : null}
+                  {r.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {isFlats ? <InlineRoomChips value={filters.rooms} onToggle={toggleRoom} className="mt-2" /> : null}
-        <div className="mt-2 grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
-          <div className="[&>*]:h-10 [&>*]:text-[15px]">{locationField}</div>
-          {submitButton('h-10 px-3 text-[15px]', true)}
+
+        <div role="group" aria-label="Бюджет" className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 scrollbar-hide sm:-mx-4 sm:px-4">
+          {BUDGET_PRESETS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              aria-pressed={budgetId === b.id}
+              aria-label={b.aria}
+              onClick={() => setFilters((p) => ({ ...p, ...toggleBudgetPreset(p, b.id) }))}
+              className={cn(pickChip(budgetId === b.id), 'tabular-nums')}
+            >
+              {b.label}
+            </button>
+          ))}
+          {customBudget ? (
+            // Цена из «Параметров», не совпадающая с готовыми диапазонами: видно, что она учтена, и её можно открыть
+            <button type="button" aria-pressed onClick={() => setSheetOpen(true)} className={cn(pickChip(true), 'tabular-nums')}>
+              {customBudget}
+            </button>
+          ) : null}
         </div>
+
         <button
           type="button"
-          onClick={() => go('/map')}
-          className="mt-2 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-[15px] font-medium text-primary transition-colors hover:bg-surface-soft"
+          onClick={() => go('/catalog')}
+          aria-label={submitLabel}
+          className={btnClass('primary', { className: 'mt-3 h-12 w-full text-[16px] tabular-nums' })}
         >
-          <MapIcon className="h-4 w-4" aria-hidden />
-          Выбрать ЖК на карте
+          {shortSubmit}
         </button>
       </div>
       <QuickLinks regionId={regionId} tone="plain" />

@@ -250,7 +250,8 @@ const ListingCard = ({ listing, variant = 'grid', trustBadges }: Props) => {
       </div>
       <div className={cn('flex min-w-0 flex-1 flex-col gap-1', isList ? 'p-3 sm:p-4' : 'p-4')}>
         <p
-          className={cn('text-price text-[19px] leading-tight', priceIsFallback ? 'text-muted-foreground text-[15px] font-medium' : 'text-foreground')}
+          // Вес цены — явно, не классом text-price: tailwind-merge принимал его за цвет и выкидывал рядом с text-foreground
+          className={cn('text-[19px] font-[650] leading-tight tracking-[-0.01em] tabular-nums', priceIsFallback ? 'text-muted-foreground text-[15px] font-medium' : 'text-foreground')}
           aria-label={priceAriaLabel(formatted)}
         >
           {formatted}

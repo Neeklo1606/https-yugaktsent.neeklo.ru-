@@ -4,7 +4,6 @@ import RedesignHeader from '@/redesign/components/RedesignHeader';
 import HeroBanner from '@/redesign/components/hero/HeroBanner';
 import QuickSearch from '@/redesign/components/home/QuickSearch';
 import PopularComplexesSection from '@/redesign/components/home/PopularComplexesSection';
-import BuyObjectSection from '@/redesign/components/home/BuyObjectSection';
 import HomeApartmentsSection from '@/redesign/components/home/HomeApartmentsSection';
 import HomeAboutSection from '@/redesign/components/home/HomeAboutSection';
 import CityQuiz from '@/redesign/components/home/CityQuiz';
@@ -17,8 +16,8 @@ import { useHomeBlocks } from '@/redesign/hooks/useHomeBlocks';
 import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
 
 /**
- * Главная: первый экран → быстрый поиск → популярные ЖК → квартиры в продаже →
- * купить квартиру по комнатности → о компании с экспертом → новости → заявка → подвал.
+ * Главная: первый экран → быстрый подбор (город → комнаты → бюджет) → популярные ЖК →
+ * квартиры в продаже (указатель по комнатности + планировки) → о компании с экспертом → новости → заявка → подвал.
  * Сняты с главной: «Горячие предложения» и «Старт продаж» (дублировали ЖК и показывали
  * карточки без фото), квиз (вызывается кнопкой «Подобрать объект»), карта (есть в нижнем меню).
  */
@@ -78,11 +77,9 @@ const RedesignIndex = () => {
       )}
 
       {/* Ниже первых экранов — собираются по мере прокрутки (быстрее первая загрузка на телефоне) */}
-      <DeferredSection minHeight={760}>
+      {/* Квартиры: указатель по комнатности + планировки — один блок вместо «Квартир в продаже» и «Купить квартиру» */}
+      <DeferredSection minHeight={880}>
         <HomeApartmentsSection />
-      </DeferredSection>
-      <DeferredSection minHeight={640}>
-        <BuyObjectSection />
       </DeferredSection>
       {/* Квиз «подбор города» — одной карточкой, ниже первых подборок (созвон 24.11) */}
       <DeferredSection minHeight={320}>

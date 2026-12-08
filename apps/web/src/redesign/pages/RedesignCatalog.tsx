@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useSearchParams, Link } from 'react-router-dom';
-import { AlertCircle, Info, LayoutGrid, List, Map, MapPin, Search, SearchX, SlidersHorizontal } from 'lucide-react';
+import { AlertCircle, ArrowUpDown, Info, LayoutGrid, List, Map, MapPin, Search, SearchX, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -753,7 +753,7 @@ const RedesignCatalog = () => {
         onMouseEnter={splitActive ? () => setHoverSlug(slug) : undefined}
         onMouseLeave={splitActive ? () => setHoverSlug((cur) => (cur === slug ? null : cur)) : undefined}
         className={cn(
-          'flex flex-col rounded-card transition-shadow [&>*]:flex-1',
+          'cv-auto-card flex flex-col rounded-card transition-shadow [&>*]:flex-1',
           active && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
         )}
       >
@@ -922,6 +922,52 @@ const RedesignCatalog = () => {
     </div>
   );
 
+  const sortOptions = (
+    <SelectContent>
+      <SelectItem value="price_asc">Сначала дешевле</SelectItem>
+      <SelectItem value="price_desc">Сначала дороже</SelectItem>
+      {showBlocks ? null : (
+        <>
+          <SelectItem value="area_asc">Площадь: меньше</SelectItem>
+          <SelectItem value="area_desc">Площадь: больше</SelectItem>
+        </>
+      )}
+      <SelectItem value="created_desc">Сначала новые</SelectItem>
+      {showBlocks ? <SelectItem value="sales_start_asc">Старт продаж</SelectItem> : null}
+      <SelectItem value="name_asc">По названию</SelectItem>
+    </SelectContent>
+  );
+  const filtersButton = (className?: string) => (
+    <button
+      type="button"
+      onClick={() => setShowMobileFilters(true)}
+      className={cn(
+        'relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-[14px] font-medium hover:bg-surface-soft lg:hidden',
+        activeFilterCount > 0 && 'border-primary/50 text-primary',
+        className,
+      )}
+    >
+      <SlidersHorizontal className="h-4 w-4" aria-hidden />
+      Фильтры
+      {activeFilterCount ? (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">{activeFilterCount}</span>
+      ) : null}
+    </button>
+  );
+  const saveSearchButton = (
+    <SaveSearchButton
+      filters={filters}
+      regionId={regionId}
+      geo={{
+        geo_lat: geoLat ? Number(geoLat) : undefined,
+        geo_lng: geoLng ? Number(geoLng) : undefined,
+        geo_radius_m: geoRadius ? Number(geoRadius) : undefined,
+        geo_polygon: geoPolygon ?? undefined,
+        geo_preset: geoPreset ?? undefined,
+      }}
+    />
+  );
+
   return (
     <div className="min-h-screen bg-background">
       <RedesignHeader />
@@ -1018,29 +1064,10 @@ const RedesignCatalog = () => {
               {groupSwitch('sm:hidden')}
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <SaveSearchButton
-              filters={filters}
-              regionId={regionId}
-              geo={{
-                geo_lat: geoLat ? Number(geoLat) : undefined,
-                geo_lng: geoLng ? Number(geoLng) : undefined,
-                geo_radius_m: geoRadius ? Number(geoRadius) : undefined,
-                geo_polygon: geoPolygon ?? undefined,
-                geo_preset: geoPreset ?? undefined,
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowMobileFilters(true)}
-              className="relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-[14px] font-medium hover:bg-surface-soft lg:hidden"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden />
-              Фильтры
-              {activeFilterCount ? (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">{activeFilterCount}</span>
-              ) : null}
-            </button>
+          {/* С 640 px — ряд управления; на телефоне его заменяет липкая панель ниже */}
+          <div className="hidden items-center gap-2 sm:flex">
+            {saveSearchButton}
+            {filtersButton()}
             <Select value={catalogSort} onValueChange={handleSortChange}>
               {/* У combobox имя берётся только из aria-label; в нём и видимый текст варианта (Lighthouse: button-name, label-in-name) */}
               <SelectTrigger
@@ -1049,23 +1076,40 @@ const RedesignCatalog = () => {
               >
                 <SelectValue placeholder="Сортировка" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="price_asc">Сначала дешевле</SelectItem>
-                <SelectItem value="price_desc">Сначала дороже</SelectItem>
-                {showBlocks ? null : (
-                  <>
-                    <SelectItem value="area_asc">Площадь: меньше</SelectItem>
-                    <SelectItem value="area_desc">Площадь: больше</SelectItem>
-                  </>
-                )}
-                <SelectItem value="created_desc">Сначала новые</SelectItem>
-                {showBlocks ? <SelectItem value="sales_start_asc">Старт продаж</SelectItem> : null}
-                <SelectItem value="name_asc">По названию</SelectItem>
-              </SelectContent>
+              {sortOptions}
             </Select>
             {viewSwitch}
           </div>
         </div>
+
+        {/*
+         * Телефон: одна липкая строка под шапкой — «Фильтры», сортировка и комнаты чипами.
+         * Остаётся под пальцем при прокрутке выдачи, как у агрегаторов; комнаты листаются вбок.
+         */}
+        <div className="sticky top-16 z-30 -mx-4 mb-3 flex items-center gap-2 bg-background/95 px-4 py-2 shadow-[0_1px_0_hsl(var(--border)/0.7)] backdrop-blur-md sm:hidden">
+          {filtersButton('h-10 px-3')}
+          <Select value={catalogSort} onValueChange={handleSortChange}>
+            <SelectTrigger
+              className="h-10 w-10 shrink-0 justify-center px-0 [&>svg:last-child]:hidden"
+              aria-label={`Сортировка: ${CATALOG_SORT_LABELS[catalogSort] ?? ''}`.trim()}
+            >
+              <ArrowUpDown className="h-4 w-4" aria-hidden />
+              <span className="sr-only">
+                <SelectValue placeholder="Сортировка" />
+              </span>
+            </SelectTrigger>
+            {sortOptions}
+          </Select>
+          <CatalogRoomCountChips
+            filters={filters}
+            regionId={regionId}
+            onChange={handleFiltersChange}
+            showCounts={!housing}
+            className="chess-fade-x mx-0 min-w-0 flex-1 px-0 pr-6"
+          />
+        </div>
+        {/* «Сохранить поиск» есть только у вошедших; гостю блок пустой и скрыт */}
+        <div className="mb-3 empty:hidden sm:hidden">{saveSearchButton}</div>
 
         {showHousingTabs || showGroupSwitch ? (
           // Без табов типа на телефоне ряд пустой (сегмент «ЖК / Квартиры» стоит в строке «Найдено»)
