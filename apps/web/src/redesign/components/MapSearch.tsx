@@ -53,6 +53,12 @@ interface Props {
   highlightSlug?: string | null;
   /** Кнопка «Смотреть списком» в пустом состоянии (ЖК найдены, но координат ни у одного нет) */
   onShowList?: () => void;
+  /** Ключ набора меток (город / «все»): сменился — карта едет к `regionCenter` и заново подгоняет масштаб */
+  fitKey?: string | number | null;
+  /** Масштаб при переезде к `regionCenter` (для «всех городов» — крупнее, чтобы видеть край целиком) */
+  regionZoom?: number;
+  /** Отступы подгонки масштаба [верх, право, низ, лево] — когда часть карты закрыта шторкой */
+  fitMargin?: [number, number, number, number] | null;
 }
 
 function getAptCount(c: ResidentialComplex) {
@@ -72,6 +78,9 @@ const MapSearch = ({
   useViewportApi = true,
   highlightSlug = null,
   onShowList,
+  fitKey,
+  regionZoom,
+  fitMargin,
 }: Props) => {
   const fillParent = Boolean(compact) || height === '100%';
   const mapRef = useRef<HTMLDivElement>(null);
@@ -112,11 +121,14 @@ const MapSearch = ({
     clusterPreset: 'islands#invertedBlueClusterIcons',
     clusterExtra,
     defaultCenter: DEFAULT_CENTER,
-    defaultZoom: DEFAULT_ZOOM,
+    defaultZoom: regionZoom ?? DEFAULT_ZOOM,
     regionCenter,
     clickMode: 'select',
     // Масштаб по меткам (≥1), а не фиксированный зум вокруг центра региона
     fitToMarkers: true,
+    fitKey,
+    regionZoom,
+    fitMargin,
   });
 
   const mapBbox = useMapBbox(mapInstance, ready);

@@ -37,6 +37,15 @@ import { cn } from '@/lib/utils';
 import CompareSessionChip from '@/shared/components/CompareSessionChip';
 import SessionResumeBanner from '@/redesign/components/SessionResumeBanner';
 import { patchSessionSnapshot } from '@/shared/lib/session-continuity';
+import {
+  ALL_REGIONS_PARAM,
+  ALL_REGIONS_ZOOM,
+  allRegionsCenter,
+  fetchAcrossRegions,
+  mergeKindCounts,
+  mergeUniqueSorted,
+  parseMapRegionParam,
+} from '@/redesign/lib/map-all-regions';
 
 const PER_PAGE = 200;
 
@@ -144,6 +153,35 @@ const RedesignMap = () => {
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const sheetTouchY = useRef<number | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const mapBoxRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  /**
+   * Телефон: свёрнутая шторка со списком закрывает низ карты. Масштаб подгоняем так,
+   * чтобы метки (особенно «Все города») оказались в видимой части, а не под шторкой.
+   */
+  const [mapFitMargin, setMapFitMargin] = useState<[number, number, number, number] | null>(null);
+  useEffect(() => {
+    const box = mapBoxRef.current;
+    const sheet = sheetRef.current;
+    if (!box || !sheet || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // Шторка поверх карты только в мобильной раскладке (absolute); на десктопе — колонка рядом
+      if (getComputedStyle(sheet).position !== 'absolute' || sheetExpanded) {
+        if (!sheetExpanded) setMapFitMargin(null);
+        return;
+      }
+      const overlap = Math.max(0, Math.round(box.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top));
+      setMapFitMargin((prev) => {
+        const next: [number, number, number, number] = [40, 32, overlap + 32, 32];
+        return prev && prev[2] === next[2] ? prev : next;
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    ro.observe(sheet);
+    return () => ro.disconnect();
+  }, [sheetExpanded]);
 
   const geoPreset = searchParams.get('geo_preset') ?? undefined;
   const geoPolygon = searchParams.get('geo_polygon') ?? undefined;
@@ -152,14 +190,26 @@ const RedesignMap = () => {
   const geoRadius = searchParams.get('geo_radius_m');
 
   const { data: defaultRegionId, rows: regionRows, setStoredRegionId, isLoading: regionLoading } = useDefaultRegionId();
-  const urlRegionIdRaw = searchParams.get('region_id');
-  const urlRegionId = urlRegionIdRaw ? parseInt(urlRegionIdRaw, 10) : NaN;
-  const regionId =
-    Number.isFinite(urlRegionId) && urlRegionId > 0 ? urlRegionId : defaultRegionId;
+  const regionSelection = parseMapRegionParam(searchParams.get('region_id'));
+  /** «Все города»: точки ЖК всех регионов, запросы без region_id. Сохранённый город не трогаем. */
+  const allRegions = regionSelection.mode === 'all' && (regionRows?.length ?? 0) !== 1;
+  const urlRegionId = regionSelection.mode === 'region' ? regionSelection.regionId : NaN;
+  /** Город для запросов; в режиме «все» — null (API отдаёт все опубликованные ЖК) */
+  const regionId: number | null | undefined = allRegions
+    ? null
+    : Number.isFinite(urlRegionId) ? urlRegionId : defaultRegionId;
+  const allRegionIds = useMemo(() => (regionRows ?? []).map((r) => r.id), [regionRows]);
+  /** Данные можно запрашивать: выбран город или «все города» */
+  const scopeReady = allRegions || regionId != null;
   const regionCenter = useMemo(
-    () => regionCenterFromRow(regionRows?.find((r) => r.id === regionId)),
-    [regionId, regionRows],
+    () =>
+      allRegions
+        ? allRegionsCenter(regionRows)
+        : regionCenterFromRow(regionRows?.find((r) => r.id === regionId)),
+    [allRegions, regionId, regionRows],
   );
+  /** Ключ набора меток для карты: при смене карта переезжает и заново подгоняет масштаб */
+  const mapFitKey = allRegions ? ALL_REGIONS_PARAM : regionId ?? null;
 
   useEffect(() => {
     if (Number.isFinite(urlRegionId) && urlRegionId > 0) {
@@ -186,9 +236,16 @@ const RedesignMap = () => {
 
   // Kind counts – drives the type switcher
   const kindCountsQuery = useQuery({
-    queryKey: ['stats', 'listing-kind-counts', regionId],
-    queryFn: () => apiGet<Record<string, number>>(`/stats/listing-kind-counts?region_id=${regionId ?? 1}`),
-    enabled: Boolean(regionId),
+    queryKey: ['stats', 'listing-kind-counts', allRegions ? ALL_REGIONS_PARAM : regionId, allRegions ? allRegionIds : null],
+    queryFn: () =>
+      allRegions
+        ? fetchAcrossRegions(
+            allRegionIds,
+            (id) => apiGet<Record<string, number>>(`/stats/listing-kind-counts?region_id=${id}`),
+            mergeKindCounts,
+          )
+        : apiGet<Record<string, number>>(`/stats/listing-kind-counts?region_id=${regionId ?? 1}`),
+    enabled: allRegions ? allRegionIds.length > 0 : Boolean(regionId),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -198,15 +255,23 @@ const RedesignMap = () => {
     [kindCounts],
   );
   const moscowMetro = useMemo(
-    () => isMoscowRegion(regionRows, regionId),
-    [regionId, regionRows],
+    () => !allRegions && isMoscowRegion(regionRows, regionId),
+    [allRegions, regionId, regionRows],
   );
 
   // Deadlines (apartments only)
+  // В режиме «все города» сроки и застройщики склеиваем по всем регионам (их 4)
   const deadlinesQuery = useQuery({
-    queryKey: ['blocks', 'deadlines', regionId],
-    queryFn: () => apiGet<string[]>(`/blocks/deadlines?region_id=${regionId ?? 1}`),
-    enabled: Boolean(regionId) && objectType === 'apartments',
+    queryKey: ['blocks', 'deadlines', allRegions ? ALL_REGIONS_PARAM : regionId, allRegions ? allRegionIds : null],
+    queryFn: () =>
+      allRegions
+        ? fetchAcrossRegions(
+            allRegionIds,
+            (id) => apiGet<string[]>(`/blocks/deadlines?region_id=${id}`),
+            mergeUniqueSorted,
+          )
+        : apiGet<string[]>(`/blocks/deadlines?region_id=${regionId ?? 1}`),
+    enabled: (allRegions ? allRegionIds.length > 0 : Boolean(regionId)) && objectType === 'apartments',
     staleTime: 5 * 60 * 1000,
   });
 
@@ -216,21 +281,29 @@ const RedesignMap = () => {
   const districtsQuery = useQuery({
     queryKey: ['districts', regionId, districtKind],
     queryFn: () => apiGet<{ name: string }[]>(`/districts?region_id=${regionId}&kind=${districtKind}`),
-    enabled: regionId != null,
+    // Районы у каждого города свои — в режиме «все города» фильтр по району скрыт
+    enabled: regionId != null && !allRegions,
     select: (r) => r.map((x) => x.name),
   });
 
   const subwaysQuery = useQuery({
     queryKey: ['subways', regionId],
     queryFn: () => apiGet<{ name: string }[]>(`/subways?region_id=${regionId}`),
-    enabled: regionId != null,
+    enabled: regionId != null && !allRegions,
     select: (r) => r.map((x) => x.name),
   });
 
   const buildersQuery = useQuery({
-    queryKey: ['builders', regionId],
-    queryFn: () => apiGet<{ name: string }[]>(`/builders?region_id=${regionId}`),
-    enabled: regionId != null && objectType === 'apartments',
+    queryKey: ['builders', allRegions ? ALL_REGIONS_PARAM : regionId, allRegions ? allRegionIds : null],
+    queryFn: () =>
+      allRegions
+        ? fetchAcrossRegions(
+            allRegionIds,
+            (id) => apiGet<{ name: string }[]>(`/builders?region_id=${id}`),
+            (parts) => mergeUniqueSorted(parts.map((rows) => rows.map((x) => x.name))).map((name) => ({ name })),
+          )
+        : apiGet<{ name: string }[]>(`/builders?region_id=${regionId}`),
+    enabled: (allRegions ? allRegionIds.length > 0 : regionId != null) && objectType === 'apartments',
     select: (r) => r.map((x) => x.name),
   });
 
@@ -273,7 +346,7 @@ const RedesignMap = () => {
       });
       return apiGet<CatalogListResponse<ApiBlockListRow>>(`/blocks?${sp}`);
     },
-    enabled: regionId != null && useBlocksForApartments,
+    enabled: scopeReady && useBlocksForApartments,
     placeholderData: keepPreviousData,
   });
 
@@ -315,12 +388,13 @@ const RedesignMap = () => {
       });
       return apiGet<CatalogListResponse<Record<string, unknown>>>(`/listings?${sp}`);
     },
-    enabled: regionId != null && needListings,
+    enabled: scopeReady && needListings,
     placeholderData: keepPreviousData,
   });
 
   const listingItems = useMemo<ListingMapItem[]>(() => {
-    const useApproximateCoords = objectType === 'apartments' && filters.marketType === 'secondary';
+    // Примерные координаты вокруг центра города; для «всех городов» центра города нет — только точные
+    const useApproximateCoords = !allRegions && objectType === 'apartments' && filters.marketType === 'secondary';
     return (listingsQuery.data?.data ?? [])
       .map((l: any, index: number) => {
         const fallback = useApproximateCoords ? fallbackCoords(regionCenter, index) : null;
@@ -343,7 +417,7 @@ const RedesignMap = () => {
         };
       })
       .filter((l): l is ListingMapItem => l != null);
-  }, [filters.marketType, listingsQuery.data, objectType, regionCenter]);
+  }, [allRegions, filters.marketType, listingsQuery.data, objectType, regionCenter]);
 
   const blocksFilterSearchParams = useMemo(
     () =>
@@ -394,8 +468,8 @@ const RedesignMap = () => {
   // Decide what to show on map: blocks (for new-build apartments) or individual listings
   const useBlocksMap = useBlocksForApartments && blocks.length > 0;
 
-  const blocksActive = regionId != null && useBlocksForApartments;
-  const listingsActive = regionId != null && needListings;
+  const blocksActive = scopeReady && useBlocksForApartments;
+  const listingsActive = scopeReady && needListings;
   const displayBlocks = useBlocksMap;
 
   const catalogTotal = displayBlocks
@@ -483,9 +557,10 @@ const RedesignMap = () => {
   const handleFiltersChange = useCallback(
     (next: CatalogFilters) => {
       setFilters(next);
-      replaceCatalogFiltersInUrl(setSearchParams, next, regionId);
+      // В режиме «все» region_id=all в адресе уже стоит и остаётся как есть
+      replaceCatalogFiltersInUrl(setSearchParams, next, allRegions ? null : regionId);
     },
-    [regionId, setSearchParams],
+    [allRegions, regionId, setSearchParams],
   );
 
   const handleSearchInputChange = useCallback((search: string) => {
@@ -496,6 +571,8 @@ const RedesignMap = () => {
   const handleRegionSelect = useCallback(
     (nextRegionId: number) => {
       setStoredRegionId(nextRegionId);
+      setActiveBlock(null);
+      setActiveListing(null);
       setSearchParams((prev) => {
         const p = new URLSearchParams(prev);
         p.set('region_id', String(nextRegionId));
@@ -504,6 +581,25 @@ const RedesignMap = () => {
       }, { replace: true });
     },
     [setSearchParams, setStoredRegionId],
+  );
+
+  /** «Все города»: сохранённый город (шапка) не меняем, районы/метро прошлого города сбрасываем */
+  const handleAllRegionsSelect = useCallback(() => {
+    setActiveBlock(null);
+    setActiveListing(null);
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      p.set('region_id', ALL_REGIONS_PARAM);
+      p.delete('city');
+      p.delete('district_names');
+      p.delete('subway_names');
+      return p;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const regionAllOption = useMemo(
+    () => ({ selected: allRegions, onSelect: handleAllRegionsSelect }),
+    [allRegions, handleAllRegionsSelect],
   );
 
   const handleSuggestionSelect = useCallback(
@@ -593,9 +689,10 @@ const RedesignMap = () => {
               regions={regionRows}
               selectedRegionId={regionId}
               onSelect={handleRegionSelect}
+              allOption={regionAllOption}
               className="mb-2 shrink-0 lg:mb-3"
             />
-            <div className="relative min-h-0 flex-1">
+            <div ref={mapBoxRef} className="relative min-h-0 flex-1">
               {useBlocksMap ? (
                 <MapSearch
                   complexes={blocks}
@@ -606,6 +703,11 @@ const RedesignMap = () => {
                   height="100%"
                   compact
                   filterSearchParams={blocksFilterSearchParams}
+                  // API видимой области работает в пределах города; для «всех» — точки из общего списка
+                  useViewportApi={!allRegions}
+                  fitKey={mapFitKey}
+                  regionZoom={allRegions ? ALL_REGIONS_ZOOM : undefined}
+                  fitMargin={mapFitMargin}
                   onShowList={() => navigate(`/catalog${searchParams.toString() ? `?${searchParams.toString()}` : ''}`)}
                 />
               ) : (
@@ -618,6 +720,10 @@ const RedesignMap = () => {
                   height="100%"
                   compact
                   filterSearchParams={listingsFilterSearchParams}
+                  useViewportApi={!allRegions}
+                  fitKey={mapFitKey}
+                  regionZoom={allRegions ? ALL_REGIONS_ZOOM : undefined}
+                  fitMargin={mapFitMargin}
                 />
               )}
             </div>
@@ -625,6 +731,7 @@ const RedesignMap = () => {
 
           {/* Right sidebar list */}
           <aside
+            ref={sheetRef}
             className={cn(
               'flex min-h-0 shrink-0 flex-col overflow-hidden border-t border-border bg-background',
               // мобильный вид: шторка поверх полноэкранной карты

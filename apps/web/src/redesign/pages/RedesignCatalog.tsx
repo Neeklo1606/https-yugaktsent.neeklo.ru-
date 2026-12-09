@@ -15,7 +15,8 @@ import FilterSidebar from '@/redesign/components/FilterSidebar';
 import RegionSelector from '@/redesign/components/RegionSelector';
 import CardGridSkeleton from '@/redesign/components/CardGridSkeleton';
 import ListingsMapSearch, { type ListingMapItem } from '@/redesign/components/ListingsMapSearch';
-import CatalogMapPanel, { LazyMapSearch } from '@/redesign/components/catalog/CatalogMapPanel';
+import CatalogMapPanel, { AllCitiesMapLink, LazyMapSearch } from '@/redesign/components/catalog/CatalogMapPanel';
+import { allCitiesMapHref } from '@/redesign/lib/map-all-regions';
 import CatalogHousingTabs from '@/redesign/components/catalog/CatalogHousingTabs';
 import CatalogHousingEmpty from '@/redesign/components/catalog/CatalogHousingEmpty';
 import { useCatalogLayoutPref } from '@/redesign/components/catalog/useCatalogLayoutPref';
@@ -711,6 +712,11 @@ const RedesignCatalog = () => {
     if (regionId != null) params.set('region_id', String(regionId));
     return `/map${params.toString() ? `?${params.toString()}` : ''}`;
   }, [filters, regionId, housing]);
+  /** Большая карта со всеми городами (те же фильтры, без районов/метро города) */
+  const allCitiesHref = useMemo(
+    () => ((regionRows?.length ?? 0) > 1 ? allCitiesMapHref(new URLSearchParams(mapHref.split('?')[1] ?? '')) : null),
+    [mapHref, regionRows],
+  );
 
   const showHousingTabs = isApartmentMode && filters.marketType !== 'secondary' && !flatsMode;
   const handleHousingChange = useCallback(
@@ -1231,7 +1237,7 @@ const RedesignCatalog = () => {
               </div>
             )}
             {view === 'map' && showBlocks && !housingEmpty && (
-              <div className="h-[calc(100dvh-220px)] min-h-[400px]">
+              <div className="relative h-[calc(100dvh-220px)] min-h-[400px]">
                 <LazyMapSearch
                   complexes={mapComplexes}
                   regionId={regionId}
@@ -1242,6 +1248,7 @@ const RedesignCatalog = () => {
                   compact
                   useViewportApi={false}
                 />
+                {allCitiesHref ? <AllCitiesMapLink href={allCitiesHref} /> : null}
               </div>
             )}
             {view === 'map' && !showBlocks && (() => {
@@ -1364,6 +1371,7 @@ const RedesignCatalog = () => {
               highlightSlug={hoverSlug}
               onSelect={setMapActive}
               onShowList={() => setLayoutPref('list')}
+              allCitiesHref={allCitiesHref}
             />
           ) : null}
         </div>

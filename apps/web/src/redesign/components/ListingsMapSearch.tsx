@@ -67,6 +67,14 @@ interface Props {
   height?: string;
   compact?: boolean;
   filterSearchParams?: URLSearchParams;
+  /** false — метки только из `listings` (режим «Все города»: API видимой области требует город) */
+  useViewportApi?: boolean;
+  /** Ключ набора меток (город / «все»): сменился — карта едет к `regionCenter` и заново подгоняет масштаб */
+  fitKey?: string | number | null;
+  /** Масштаб при переезде к `regionCenter` (для «всех городов» — крупнее, чтобы видеть край целиком) */
+  regionZoom?: number;
+  /** Отступы подгонки масштаба [верх, право, низ, лево] — когда часть карты закрыта шторкой */
+  fitMargin?: [number, number, number, number] | null;
 }
 
 const ListingsMapSearch = ({
@@ -78,12 +86,16 @@ const ListingsMapSearch = ({
   height = '70vh',
   compact,
   filterSearchParams,
+  useViewportApi = true,
+  fitKey,
+  regionZoom,
+  fitMargin,
 }: Props) => {
   const fillParent = Boolean(compact) || height === '100%';
   const mapRef = useRef<HTMLDivElement>(null);
   const { ready, failure } = useYandexMapsReady();
 
-  const viewportProduction = isMapViewportProductionEnabled();
+  const viewportProduction = useViewportApi && isMapViewportProductionEnabled();
   const viewportListingsSource = isViewportListingsSourceEnabled() || viewportProduction;
   const viewportTracking = isViewportListingsTrackingEnabled() && !viewportProduction;
   const shadowRender = isViewportShadowRenderEnabled();
@@ -135,11 +147,14 @@ const ListingsMapSearch = ({
     clusterPreset: 'islands#blueCircleClusterIcons',
     clusterExtra,
     defaultCenter: DEFAULT_CENTER,
-    defaultZoom: DEFAULT_ZOOM,
+    defaultZoom: regionZoom ?? DEFAULT_ZOOM,
     regionCenter,
     clickMode: 'toggle',
     // Масштаб по меткам (≥1), а не фиксированный зум вокруг центра региона
     fitToMarkers: true,
+    fitKey,
+    regionZoom,
+    fitMargin,
   });
 
   const mapBbox = useMapBbox(mapInstance, ready);

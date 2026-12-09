@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, MapPin } from 'lucide-react';
+import { ChevronDown, Globe2, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
@@ -26,14 +26,39 @@ type Props = {
   selectedRegionId?: number | null;
   onSelect: (regionId: number) => void;
   className?: string;
+  /**
+   * Пункт «Все города» (карта: точки ЖК всех регионов сразу).
+   * `selected` — режим включён; тогда ни один город не подсвечен.
+   */
+  allOption?: { selected: boolean; onSelect: () => void; label?: string };
 };
 
-const RegionSelector = ({ regions, selectedRegionId, onSelect, className }: Props) => {
+const chipClass = (active: boolean) =>
+  cn(
+    // Телефон: 44 px — палец не промахивается; с планшета хватает 36 px
+    'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors shrink-0 sm:h-9 sm:px-3.5',
+    active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-primary/40 hover:text-primary',
+  );
+
+const RegionSelector = ({ regions, selectedRegionId, onSelect, className, allOption }: Props) => {
   const [open, setOpen] = useState(false);
   const isMobile = useIsMobile();
 
   const ordered = useMemo(() => sortRegionsByName(regions ?? []), [regions]);
-  const selected = ordered.find((r) => r.id === selectedRegionId);
+  const allSelected = Boolean(allOption?.selected);
+  const selected = allSelected ? undefined : ordered.find((r) => r.id === selectedRegionId);
+  const allChip = allOption ? (
+    <button
+      key="__all"
+      type="button"
+      aria-pressed={allSelected}
+      onClick={allOption.onSelect}
+      className={chipClass(allSelected)}
+    >
+      <Globe2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      {allOption.label ?? 'Все города'}
+    </button>
+  ) : null;
 
   if (!ordered.length) return null;
 
@@ -62,19 +87,16 @@ const RegionSelector = ({ regions, selectedRegionId, onSelect, className }: Prop
         role="group"
         aria-label="Город"
       >
+        {allChip}
         {ordered.map((r) => {
-          const active = r.id === selectedRegionId;
+          const active = !allSelected && r.id === selectedRegionId;
           return (
             <button
               key={r.id}
               type="button"
               aria-pressed={active}
               onClick={() => onSelect(r.id)}
-              className={cn(
-                // Телефон: 44 px — палец не промахивается; с планшета хватает 36 px
-                'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors shrink-0 sm:h-9 sm:px-3.5',
-                active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background hover:border-primary/40 hover:text-primary',
-              )}
+              className={chipClass(active)}
             >
               <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
               {regionLabel(r)}
@@ -96,6 +118,7 @@ const RegionSelector = ({ regions, selectedRegionId, onSelect, className }: Prop
 
   return (
     <div className={cn('flex flex-wrap items-center justify-center gap-2 min-w-0 max-w-full', className)}>
+      {allChip}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -107,7 +130,7 @@ const RegionSelector = ({ regions, selectedRegionId, onSelect, className }: Prop
         aria-expanded={open}
       >
         <MapPin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
-        <span className="truncate">{selected ? regionLabel(selected) : 'Выберите регион'}</span>
+        <span className="truncate">{selected ? regionLabel(selected) : allSelected ? 'Выбрать город' : 'Выберите регион'}</span>
         <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden />
       </button>
 
