@@ -139,7 +139,7 @@ export function isHttpsUrl(u?: string | null): boolean {
 }
 
 export function siteBaseUrl(raw = process.env.PUBLIC_SITE_URL): string {
-  return (raw?.trim() || 'https://yugaktsent.neeklo.ru').replace(/\/+$/, '');
+  return (raw?.trim() || 'https://www.ugakcent.ru').replace(/\/+$/, '');
 }
 
 /** Ссылка на новость на сайте; null, если адрес сайта не https. */

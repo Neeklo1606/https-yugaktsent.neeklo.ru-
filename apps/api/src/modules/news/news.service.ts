@@ -329,7 +329,7 @@ export class NewsService implements OnModuleInit {
     let xml: string;
     try {
       const res = await fetch(url, {
-        headers: { 'User-Agent': 'YugAktsent-NewsSync/1.0 (+https://yugaktsent.neeklo.ru)' },
+        headers: { 'User-Agent': 'YugAktsent-NewsSync/1.0 (+https://www.ugakcent.ru)' },
         redirect: 'follow',
         signal: AbortSignal.timeout(25_000),
       });

@@ -17,10 +17,24 @@ if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
   exit 1
 fi
 
-export VITE_PUBLIC_SITE_URL="${VITE_PUBLIC_SITE_URL:-https://yugaktsent.neeklo.ru}"
+# Домен сайта: явный VITE_PUBLIC_SITE_URL, иначе PUBLIC_SITE_URL из окружения API на сервере
+# (/etc/yugaktsent/api.env) — один источник правды с API и пререндером после синхронизации фидов.
+# Запасного адреса нет: сборка со старым доменом вернула бы canonical/og на адрес с 301.
+if [ -z "${VITE_PUBLIC_SITE_URL:-}" ]; then
+  VITE_PUBLIC_SITE_URL="$(ssh "$HOST" "grep -E '^PUBLIC_SITE_URL=' /etc/yugaktsent/api.env | tail -1 | cut -d= -f2-" | tr -d '\r"'"'"'' || true)"
+fi
+VITE_PUBLIC_SITE_URL="${VITE_PUBLIC_SITE_URL%/}"
+case "$VITE_PUBLIC_SITE_URL" in
+  https://*) ;;
+  *) echo "Домен сайта не определён (VITE_PUBLIC_SITE_URL или PUBLIC_SITE_URL в /etc/yugaktsent/api.env): '$VITE_PUBLIC_SITE_URL'" >&2; exit 1 ;;
+esac
+export VITE_PUBLIC_SITE_URL
+echo "→ Домен сборки: $VITE_PUBLIC_SITE_URL"
 export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-ЮгАкцент}"
 export VITE_DEFAULT_REGION_CODE="${VITE_DEFAULT_REGION_CODE:-anapa}"
 export VITE_IMAGE_PROXY=1 VITE_IMAGE_PROXY_LOCAL=1 VITE_ADMIN_DEMO_EDITING=1
+# Картинки со старого адреса (абсолютные ссылки в базе до миграции 2026-12-10-domain-move.sql) — тоже «свои»
+export VITE_LEGACY_SITE_HOSTS="${VITE_LEGACY_SITE_HOSTS-yugaktsent.neeklo.ru}"
 # Ресайз планировок ССК: =1 только после правки nginx (docs/ops/nginx-2026-12-06-ssk-resize.md)
 export VITE_IMAGE_PROXY_SSK_RESIZE="${VITE_IMAGE_PROXY_SSK_RESIZE:-1}"
 
@@ -28,6 +42,15 @@ cd "$ROOT/packages/shared" && node_modules/.bin/tsc -p .
 cd "$ROOT/apps/web"
 node_modules/.bin/vite build
 node_modules/.bin/vite build --config vite.ssr.config.ts
+# Домен в index.html/robots.txt/sitemap.xml подставляет сборка (vite.config.ts). Страховка: в dist
+# не должно остаться ни плейсхолдера, ни прежнего адреса, если сборка идёт под другой домен.
+LEFT="$(grep -rlF -e "__LG_SITE_URL__" dist --include='*.html' --include='*.txt' --include='*.xml' || true)"
+if [ "$VITE_PUBLIC_SITE_URL" != "https://yugaktsent.neeklo.ru" ]; then
+  LEFT="$LEFT$(grep -rlF "https://yugaktsent.neeklo.ru" dist --include='*.html' --include='*.txt' --include='*.xml' || true)"
+fi
+if [ -n "$LEFT" ]; then
+  echo "В dist остался чужой домен или плейсхолдер:" >&2; echo "$LEFT" >&2; exit 1
+fi
 
 ssh "$HOST" "rm -rf $REMOTE/dist.new $REMOTE/dist-ssr.new"
 rsync -az --delete dist/ "$HOST:$REMOTE/dist.new/"
@@ -45,7 +68,7 @@ mv dist-ssr "dist-ssr.old-$TS" && mv dist-ssr.new dist-ssr
 cp dist/index.html dist/spa-template.html
 chown -R root:root dist dist-ssr
 # пререндер ограничен 300 с и может вернуть 124 уже после «Готово» — чистку это не должно останавливать
-bash ../../deploy/yugaktsent/scripts/prerender-web.sh | tail -3 || echo "prerender exit \$?"
+VITE_PUBLIC_SITE_URL="$VITE_PUBLIC_SITE_URL" PUBLIC_SITE_URL="$VITE_PUBLIC_SITE_URL" bash ../../deploy/yugaktsent/scripts/prerender-web.sh | tail -3 || echo "prerender exit \$?"
 # оставляем 3 последние старые сборки
 ls -dt dist.old-* 2>/dev/null | tail -n +4 | xargs -r rm -rf
 ls -dt dist-ssr.old-* 2>/dev/null | tail -n +4 | xargs -r rm -rf

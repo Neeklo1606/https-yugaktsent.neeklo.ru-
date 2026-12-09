@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { ORG_ALT_NAME, ORG_EMAIL, ORG_NAME, ORG_TAX_ID } from '@/shared/seo/org';
+import { DEFAULT_SOCIAL_URLS } from '@/shared/lib/social-links';
 
 const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'ЮгАкцент';
 const SITE_URL =
   (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'https://yugaktsent.neeklo.ru';
+  'https://www.ugakcent.ru';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
 
 const JSON_LD_ID = 'lg-seo-jsonld';
@@ -51,10 +53,16 @@ function buildJsonLd(pathname: string): Record<string, unknown>[] {
   const graphs: Record<string, unknown>[] = [
     {
       '@context': 'https://schema.org',
-      '@type': 'Organization',
-      name: SITE_NAME,
-      url: SITE_URL,
+      '@type': 'RealEstateAgent',
+      '@id': `${SITE_URL}/#org`,
+      // То же имя, что в разметке пререндера (главная, статические страницы): одна организация
+      name: ORG_NAME,
+      alternateName: ORG_ALT_NAME,
+      url: `${SITE_URL}/`,
       logo: DEFAULT_OG_IMAGE,
+      taxID: ORG_TAX_ID,
+      email: ORG_EMAIL,
+      sameAs: Object.values(DEFAULT_SOCIAL_URLS).filter(Boolean),
     },
     {
       '@context': 'https://schema.org',

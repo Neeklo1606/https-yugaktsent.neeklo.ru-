@@ -1,6 +1,6 @@
 [Unit]
 Description=ЮгАкцент — API (NestJS)
-Documentation=https://yugaktsent.neeklo.ru
+Documentation=https://www.ugakcent.ru
 After=network-online.target postgresql.service redis-server.service
 Wants=network-online.target
 # Не уходить в бесконечный цикл перезапусков, если падение постоянное

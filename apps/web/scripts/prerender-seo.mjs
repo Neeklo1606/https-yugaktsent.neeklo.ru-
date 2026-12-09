@@ -47,6 +47,53 @@ function plainFromMaybeHtml(s, maxLen) {
   return `${t.slice(0, Math.max(0, maxLen - 1))}…`;
 }
 
+/**
+ * Тело новости из HTML админки — абзацы простым текстом для первого экрана (поисковики и нейро-боты
+ * не исполняют JS). Теги убираем, блочные элементы и <br> — границы абзацев.
+ */
+export function htmlToParagraphs(html, maxChars = 8000) {
+  if (!html) return [];
+  const text = String(html)
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&laquo;/g, '«')
+    .replace(/&raquo;/g, '»')
+    .replace(/&mdash;/g, '—')
+    .replace(/&ndash;/g, '–')
+    .replace(/&amp;/g, '&');
+  const out = [];
+  let total = 0;
+  for (const raw of text.split('\n')) {
+    const p = raw.replace(/[ \t\r\f\v]+/g, ' ').trim();
+    if (!p) continue;
+    if (total + p.length > maxChars) break;
+    out.push(p);
+    total += p.length;
+  }
+  return out;
+}
+
+/**
+ * Заголовок не длиннее max знаков (поисковики обрезают длинные): сначала убираем хвост с брендом,
+ * потом режем по слову с «…».
+ */
+export function fitTitle(main, suffix = '', max = 65) {
+  const m = String(main || '').trim();
+  const full = suffix ? `${m} | ${suffix}` : m;
+  if (full.length <= max) return full;
+  if (m.length <= max) return m;
+  const cut = m.slice(0, max - 1);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.:;—–-]+$/, '')}…`;
+}
+
 /** @param {string} html @param {{ title: string; description: string; canonical: string; robots?: string }} p */
 function patchHtmlHead(html, p) {
   let out = html;
@@ -681,7 +728,8 @@ async function main() {
     return;
   }
 
-  const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://yugaktsent.neeklo.ru');
+  // На сервере домен передаёт deploy/yugaktsent/scripts/prerender-web.sh (из api.env); запасной — основной домен
+  const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://www.ugakcent.ru');
   const siteBrand = (process.env.VITE_DEFAULT_BRAND || process.env.SITE_BRAND || 'ЮгАкцент').trim();
   const sitemapIndexUrl = `${siteUrl}/api/v1/sitemap/sitemap-index.xml`;
   const apiBase = trimSlash(process.env.PRERENDER_API_BASE || `${siteUrl}/api/v1`);
@@ -697,8 +745,10 @@ async function main() {
   const templatePath = path.join(distDir, 'spa-template.html');
   if (!fs.existsSync(templatePath)) fs.copyFileSync(indexPath, templatePath);
   let baseHtml = fs.readFileSync(templatePath, 'utf8');
-  // index.html собран со старым адресом в og:url/og:image — при переезде на другой домен меняем на siteUrl
-  if (siteUrl !== 'https://yugaktsent.neeklo.ru') baseHtml = baseHtml.split('https://yugaktsent.neeklo.ru').join(siteUrl);
+  // Шаблон, собранный до переезда (старый адрес в og:url/og:image) или без подстановки домена, — приводим к siteUrl
+  for (const legacy of ['https://yugaktsent.neeklo.ru', '__LG_SITE_URL__']) {
+    if (legacy !== siteUrl) baseHtml = baseHtml.split(legacy).join(siteUrl);
+  }
   const ssrMod = await loadSsr(apiBase);
   let settings = {};
   try {
@@ -719,7 +769,8 @@ async function main() {
   // Копия src/shared/lib/service-area.ts — менять вместе
   const SERVICE_AREA_GENITIVE = 'Анапы, Новороссийска, Краснодара и Майкопа';
   const SERVICE_AREA_PREPOSITIONAL = 'Анапе, Новороссийске, Краснодаре и Майкопе';
-  const homeTitle = `${siteBrand} — новостройки и квартиры в ${SERVICE_AREA_PREPOSITIONAL}`;
+  // ≤ 65 знаков: длинные заголовки поисковики обрезают (аудит 10.12, п. 22)
+  const homeTitle = fitTitle(`${siteBrand} — новостройки ${SERVICE_AREA_GENITIVE}`);
   const homeDesc = `Агентство недвижимости «Южный Акцент» в Анапе: новостройки ${SERVICE_AREA_GENITIVE} с актуальными ценами застройщиков, подбор, консультация и показ.`;
   // Главную собираем в памяти и пишем одним атомарным rename — nginx не отдаст полуготовый файл
   let homeHtml = patchHtmlHead(baseHtml, {
@@ -728,6 +779,16 @@ async function main() {
     canonical: `${siteUrl}/`,
   });
   const siteHost = new URL(siteUrl).host;
+  // Реквизиты организации — одно имя во всей разметке (копия src/shared/seo/org.ts — менять вместе)
+  const ORG_NAME = 'Южный Акцент';
+  const ORG_TAX_ID = '860322641351';
+  const orgEmail = (typeof settings.email === 'string' && settings.email.trim()) || 'ug.akcent@gmail.com';
+  // Каналы из настроек сайта; нет строки в базе — адрес заказчика по умолчанию, пустая строка — канал скрыт
+  const defaultSocial = ssrMod?.DEFAULT_SOCIAL_URLS || {};
+  const orgSameAs = ['max_url', 'telegram_url', 'youtube_url', 'vk_url', 'dzen_url', 'rutube_url']
+    .map((k) => (k in settings ? settings[k] : defaultSocial[k]))
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter((v) => /^https?:\/\//i.test(v));
   if (ssrMod?.homeJsonLd) {
     homeHtml = injectHead(
       homeHtml,
@@ -735,7 +796,10 @@ async function main() {
         ssrMod.homeJsonLd({
           siteUrl,
           brand: siteBrand,
-          legalName: 'Южный Акцент',
+          legalName: ORG_NAME,
+          taxID: ORG_TAX_ID,
+          email: orgEmail,
+          sameAs: orgSameAs,
           logo: `${siteUrl}/og-default.jpg`,
           phone: settings.phone_main || null,
           address: settings.address || null,
@@ -773,7 +837,7 @@ async function main() {
     await withShell(
       ssr,
       patchHtmlHead(injectHead(baseHtml, catalogPreload), {
-        title: `Каталог новостроек ${SERVICE_AREA_GENITIVE} | ${siteBrand}`,
+        title: fitTitle(`Каталог новостроек ${SERVICE_AREA_GENITIVE}`, siteBrand),
         description: `Жилые комплексы и квартиры ${SERVICE_AREA_GENITIVE}: подбор по городу, цене, комнатности и сроку сдачи, цены и планировки застройщиков.`,
         canonical: `${siteUrl}/catalog`,
       }),
@@ -796,7 +860,7 @@ async function main() {
   ];
   STATIC_PAGES.push([
     'catalog/apartments',
-    `Квартиры в новостройках ${SERVICE_AREA_GENITIVE} | ${siteBrand}`,
+    fitTitle('Квартиры в новостройках: Анапа, Новороссийск, Краснодар, Майкоп', siteBrand),
     `Квартиры в новостройках ${SERVICE_AREA_GENITIVE} списком: студии, 1-, 2- и 3-комнатные, цены застройщиков и планировки.`,
   ]);
   // Страницы пишутся ниже, когда загружен список ЖК (ссылки и разметка в теле страницы)
@@ -884,7 +948,7 @@ async function main() {
                 : '',
             ),
             {
-              title: `${cText.title} | ${siteBrand}`,
+              title: fitTitle(cText.title, siteBrand),
               description: cText.description,
               canonical: `${siteUrl}/complex/${encodeURIComponent(c.slug)}`,
             },
@@ -935,21 +999,48 @@ async function main() {
           dateModified: n.updatedAt || published,
           mainEntityOfPage: canonical,
           ...(image ? { image: [image] } : {}),
-          publisher: { '@type': 'Organization', name: siteBrand, url: siteUrl },
+          publisher: { '@type': 'Organization', '@id': `${siteUrl}/#org`, name: ORG_NAME, url: `${siteUrl}/` },
         },
         'lg-entity-seo-jsonld',
       );
-      writeRaw(
-        `news/${n.slug}`,
-        patchOgImage(
-          patchHtmlHead(injectHead(baseHtml, jsonLd), {
-            title: `${(typeof n.seoTitle === 'string' && n.seoTitle.trim()) || n.title || n.slug} | ${siteBrand}`,
-            description,
-            canonical,
-          }),
-          image,
-        ),
+      const newsTitle = n.title || n.slug;
+      const crumbsLd = jsonLdTag(
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Главная', item: `${siteUrl}/` },
+            { '@type': 'ListItem', position: 2, name: 'Новости', item: `${siteUrl}/news` },
+            { '@type': 'ListItem', position: 3, name: newsTitle, item: canonical },
+          ],
+        },
+        'lg-static-jsonld',
       );
+      let dateText = '';
+      if (published) {
+        const d = new Date(published);
+        if (!Number.isNaN(d.getTime())) {
+          dateText = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' });
+        }
+      }
+      // h1, дата и текст новости прямо в HTML — без JS поисковик видел пустую страницу
+      const shell = staticShellHtml({
+        h1: newsTitle,
+        lead: dateText,
+        paragraphs: htmlToParagraphs(n.body || n.content || ''),
+        links: [['/news', 'Все новости'], ['/catalog', 'Новостройки']],
+      });
+      const newsHtml = patchOgImage(
+        patchHtmlHead(injectHead(injectHead(baseHtml, jsonLd), crumbsLd), {
+          title: fitTitle((typeof n.seoTitle === 'string' && n.seoTitle.trim()) || newsTitle, siteBrand),
+          description,
+          canonical,
+        }),
+        image,
+      )
+        .replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, '<meta property="og:type" content="article" />')
+        .replace(/<div id="root">/, (m) => `${shell}\n    ${m}`);
+      writeRaw(`news/${n.slug}`, newsHtml);
     }
     console.log(`[prerender-seo] API: ${newsSlugs.length} новостей.`);
   } catch (e) {
@@ -973,12 +1064,15 @@ async function main() {
     const org = {
       '@context': 'https://schema.org',
       '@type': 'RealEstateAgent',
-      name: 'Южный Акцент',
+      '@id': `${siteUrl}/#org`,
+      name: ORG_NAME,
       alternateName: siteBrand,
-      url: siteUrl,
+      url: `${siteUrl}/`,
+      taxID: ORG_TAX_ID,
+      email: orgEmail,
+      ...(orgSameAs.length ? { sameAs: orgSameAs } : {}),
       areaServed: ['Анапа', 'Новороссийск', 'Краснодар', 'Майкоп'],
       ...(phone ? { telephone: phone } : {}),
-      ...(email ? { email } : {}),
       ...(office ? { address: { '@type': 'PostalAddress', streetAddress: office, addressLocality: 'Анапа', addressCountry: 'RU' } } : {}),
     };
     const BODIES = {
@@ -1020,7 +1114,15 @@ async function main() {
         lead: `Жилые комплексы ${SERVICE_AREA_GENITIVE} на карте с ценами и сроками сдачи.`,
         links: complexLinks,
       },
-      news: { h1: 'Новости недвижимости', lead: `Новости рынка недвижимости ${SERVICE_AREA_GENITIVE}.`, links: [['/catalog', 'Новостройки']] },
+      news: {
+        h1: 'Новости недвижимости',
+        lead: `Новости рынка недвижимости ${SERVICE_AREA_GENITIVE}.`,
+        // Список новостей ссылками — без JS поисковик находит статьи и с /news, не только из sitemap
+        links: [
+          ...newsItems.map((n) => [`/news/${encodeURIComponent(n.slug)}`, n.title]),
+          ['/catalog', 'Новостройки'],
+        ],
+      },
       'catalog/apartments': {
         h1: 'Квартиры в новостройках',
         lead: `Квартиры в новостройках ${SERVICE_AREA_GENITIVE}: студии, 1-, 2- и 3-комнатные с ценами застройщиков.`,
@@ -1066,11 +1168,11 @@ async function main() {
       name: String(e.title).split(/[—|–,]/)[0].trim(),
       description: e.description,
       url: `${siteUrl}/experts/${e.slug}`,
-      worksFor: { '@type': 'RealEstateAgent', name: 'Южный Акцент', url: siteUrl },
+      worksFor: { '@type': 'RealEstateAgent', '@id': `${siteUrl}/#org`, name: ORG_NAME, url: `${siteUrl}/` },
     };
     const shell = staticShellHtml({ h1: e.title, lead: e.description, links: [['/catalog', 'Новостройки'], ['/contacts', 'Контакты']] });
     const html = patchHtmlHead(injectHead(baseHtml, jsonLdTag(person, 'lg-static-jsonld')), {
-      title: `${e.title} | ${siteBrand}`,
+      title: fitTitle(e.title, siteBrand),
       description: e.description,
       canonical: `${siteUrl}/experts/${e.slug}`,
     }).replace(/<div id="root">/, (m) => `${shell}\n    ${m}`);

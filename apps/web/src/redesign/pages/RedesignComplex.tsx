@@ -196,7 +196,7 @@ const RedesignComplex = () => {
 
   const entitySeo = useMemo(() => {
     if (!complex) return null;
-    const siteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+    const siteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
     const city = apiBlockQuery.data?.region?.name ?? null;
     const block = apiBlockQuery.data as { addresses?: { address?: string | null }[] } | undefined;
     const text = complexSeoText({

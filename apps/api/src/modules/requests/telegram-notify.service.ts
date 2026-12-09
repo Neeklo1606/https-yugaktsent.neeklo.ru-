@@ -33,7 +33,7 @@ export class TelegramNotifyService implements OnModuleInit {
   private static readonly CACHE_MS = 20_000;
   private readonly webhookUrl = process.env.TELEGRAM_WEBHOOK_URL?.trim() ?? '';
   private readonly publicSiteUrl =
-    (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru');
+    (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru');
   /** chatId → выбранный регион в текущем диалоге заявки (in-memory). */
   private readonly consultPending = new Map<string, { regionId: number; at: number }>();
   private static readonly CONSULT_TTL_MS = 15 * 60 * 1000;

@@ -127,6 +127,27 @@ test("обложка: локальный путь → полный адрес с
   assert.equal(absoluteMediaUrl("https://pb1.profitbase.ru/x.jpg", "https://s.ru"), "https://pb1.profitbase.ru/x.jpg");
 });
 
+import { ownMediaKey } from "./syncFeed.js";
+
+test("свои картинки: старый и новый домен и относительный путь — один файл", () => {
+  const site = "https://www.ugakcent.ru";
+  const key = "/uploads/media/x.jpg";
+  assert.equal(ownMediaKey("https://yugaktsent.neeklo.ru/uploads/media/x.jpg", site), key);
+  assert.equal(ownMediaKey("https://www.ugakcent.ru/uploads/media/x.jpg", site), key);
+  assert.equal(ownMediaKey("/uploads/media/x.jpg", site), key);
+  assert.equal(ownMediaKey("https://pb1.profitbase.ru/uploads/x.jpg", site), "https://pb1.profitbase.ru/uploads/x.jpg");
+});
+
+test("обложка: без PUBLIC_SITE_URL — основной домен, не старый", () => {
+  const prev = process.env.PUBLIC_SITE_URL;
+  delete process.env.PUBLIC_SITE_URL;
+  try {
+    assert.equal(absoluteMediaUrl("/uploads/a.jpg"), "https://www.ugakcent.ru/uploads/a.jpg");
+  } finally {
+    if (prev !== undefined) process.env.PUBLIC_SITE_URL = prev;
+  }
+});
+
 import { feedFromLink, stateKeyFor, syncErrorText } from "./syncFeed.js";
 
 test("feedFromLink maps admin row and media mode", () => {

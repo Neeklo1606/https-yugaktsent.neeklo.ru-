@@ -32,7 +32,7 @@ import {
 @Injectable()
 export class LeadNotifierService {
   private readonly logger = new Logger(LeadNotifierService.name);
-  private readonly siteUrl = process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+  private readonly siteUrl = process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru';
   /** Подменяется в тестах. */
   fetchImpl: FetchLike = (url, init) => fetch(url, init);
 

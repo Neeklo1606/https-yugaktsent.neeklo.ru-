@@ -363,8 +363,8 @@ export class ContentService implements OnModuleInit {
       email: email?.value?.trim() || 'ug.akcent@gmail.com',
       address: address?.value?.trim() || '',
       workHours: workHours?.value?.trim() || 'пн–пт 9:00–18:00',
-      siteUrl: (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru'),
-      contactsUrl: `${(process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru')}/contacts`,
+      siteUrl: (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru'),
+      contactsUrl: `${(process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru')}/contacts`,
     };
   }
 

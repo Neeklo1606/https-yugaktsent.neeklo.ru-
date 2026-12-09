@@ -19,7 +19,7 @@ pnpm --filter @lg/shared build
 pnpm --filter @lg/api build
 
 echo "→ Build web..."
-export VITE_PUBLIC_SITE_URL="${VITE_PUBLIC_SITE_URL:-https://yugaktsent.neeklo.ru}"
+export VITE_PUBLIC_SITE_URL="${VITE_PUBLIC_SITE_URL:-${PUBLIC_SITE_URL:?Задайте PUBLIC_SITE_URL или VITE_PUBLIC_SITE_URL}}"
 rm -rf apps/web/dist apps/web/node_modules/.vite
 pnpm build:web
 

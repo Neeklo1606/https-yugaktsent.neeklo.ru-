@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
 import { withoutLegacyBrand } from '@/shared/lib/site-brand-text';
 
-const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
 
 export type EntitySeoInput = {
   title: string;
@@ -75,7 +75,9 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
     const siteName = shortName;
     const title = withoutLegacyBrand(input.title, siteName);
     const description = withoutLegacyBrand(input.description, siteName);
-    const fullTitle = `${title} | ${siteName}`;
+    // Бренд в хвосте — только если заголовок укладывается в 65 знаков (длинные поисковики обрезают)
+    const withBrand = `${title} | ${siteName}`;
+    const fullTitle = withBrand.length <= 65 ? withBrand : title;
     const canonical = `${SITE_URL}${input.pathname}`;
     const image = input.imageUrl?.trim() || `${SITE_URL}/og-default.jpg`;
 
@@ -113,9 +115,19 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
   }, [input?.title, input?.description, input?.pathname, input?.imageUrl, input?.jsonLd, shortName]);
 }
 
-/** «Не найдено» отвечает 200 (SPA), поэтому прячем такую страницу от поисковиков мета-тегом */
+/**
+ * «Не найдено» отвечает 200 (SPA, мягкий 404), поэтому прячем такую страницу от поисковиков мета-тегом.
+ * Адрес помечается как занятый страницей: общий SeoRouteMeta (эффект родителя, срабатывает позже и при
+ * догрузке настроек) иначе вернул бы «index, follow».
+ */
 export function useNoIndex(active: boolean) {
   useEffect(() => {
-    if (active) setMeta('robots', 'noindex, nofollow');
+    if (!active || typeof window === 'undefined') return;
+    const ownPath = normalizeSeoPath(window.location.pathname);
+    entitySeoPath = ownPath;
+    setMeta('robots', 'noindex, nofollow');
+    return () => {
+      if (entitySeoPath === ownPath) entitySeoPath = null;
+    };
   }, [active]);
 }

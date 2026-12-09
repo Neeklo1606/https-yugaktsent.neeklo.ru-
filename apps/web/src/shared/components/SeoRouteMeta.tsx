@@ -8,7 +8,7 @@ import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
 import { getExpert } from '@/shared/experts/expert-profile';
 import { isEntitySeoActiveFor } from '@/shared/hooks/useEntitySeoMeta';
 
-const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
 
 type SeoMeta = {
