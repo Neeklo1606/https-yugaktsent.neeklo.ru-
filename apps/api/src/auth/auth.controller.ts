@@ -5,6 +5,7 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -32,6 +33,11 @@ import {
   TelegramRefreshDto,
 } from './dto';
 import { Public, CurrentUser } from './decorators';
+
+export function publicRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.PUBLIC_REGISTRATION_ENABLED === '1') return true;
+  return env.NODE_ENV !== 'production';
+}
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -61,6 +67,9 @@ export class AuthController {
   @ApiOperation({ summary: 'Регистрация: имя, телефон, email, пароль' })
   @ApiResponse({ status: 200, type: TokensDto })
   async register(@Body() dto: RegisterDto): Promise<TokensDto> {
+    // Публичной регистрации на сайте нет; nginx тоже закрывает адрес, но при переезде на другой домен
+    // правило легко потерять — поэтому закрыто и в коде. Включить: PUBLIC_REGISTRATION_ENABLED=1
+    if (!publicRegistrationEnabled()) throw new NotFoundException();
     return this.authService.register(dto);
   }
 
