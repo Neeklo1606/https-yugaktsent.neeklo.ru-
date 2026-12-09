@@ -83,6 +83,8 @@ module.exports = {
       env: {
         ...sharedEnv,
         API_PORT: apiPort,
+        // Порт API только на localhost: снаружи — через nginx
+        API_HOST: pick('API_HOST', '127.0.0.1'),
         API_PREFIX: pick('API_PREFIX', '/api/v1'),
         JWT_ACCESS_SECRET: pick('JWT_ACCESS_SECRET'),
         JWT_REFRESH_SECRET: pick('JWT_REFRESH_SECRET'),
@@ -92,10 +94,7 @@ module.exports = {
           'SITEMAP_OUTPUT_DIR',
           `${deployRoot}/apps/api/sitemaps`,
         ),
-        CORS_ORIGINS: pick(
-          'CORS_ORIGINS',
-          'https://yugaktsent.neeklo.ru,http://localhost:5173',
-        ),
+        CORS_ORIGINS: pick('CORS_ORIGINS', publicSiteUrl),
         AI_SETTINGS_ENCRYPTION_KEY: pick('AI_SETTINGS_ENCRYPTION_KEY'),
       },
       max_memory_restart: '1G',
