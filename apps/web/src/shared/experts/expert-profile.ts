@@ -240,7 +240,7 @@ export function isExpertDemoEditingEnabled(): boolean {
 /* ─── Публичное представление ─── */
 
 const SITE_URL =
-  (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+  (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
 
 /** Абсолютный канонический адрес — для QR и «Скопировать ссылку». Никогда не localhost. */
 export function expertCanonicalUrl(slug: string): string {

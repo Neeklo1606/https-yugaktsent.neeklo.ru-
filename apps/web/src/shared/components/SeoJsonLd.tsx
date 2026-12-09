@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'ЮгАкцент';
 const SITE_URL =
   (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'https://yugaktsent.neeklo.ru';
+  'https://www.ugakcent.ru';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
 
 const JSON_LD_ID = 'lg-seo-jsonld';

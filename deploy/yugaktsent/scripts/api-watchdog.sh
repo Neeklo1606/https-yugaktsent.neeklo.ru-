@@ -18,13 +18,18 @@ set -uo pipefail
 API="${WATCHDOG_API_BASE:-http://127.0.0.1:3025/api/v1}"
 HEALTH_URL="${WATCHDOG_HEALTH_URL:-$API/health}"
 DB_URL="${WATCHDOG_DB_URL:-$API/blocks?per_page=1&page=1}"
-PUBLIC_URL="${WATCHDOG_PUBLIC_URL:-https://yugaktsent.neeklo.ru/api/v1/health}"
+# Внешняя проверка — на домене сайта из окружения API (после переезда старый адрес отдаёт 301,
+# и curl без -L считал бы сайт упавшим)
+SITE_URL="${PUBLIC_SITE_URL:-$(grep -E '^PUBLIC_SITE_URL=' /etc/yugaktsent/api.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"'')}"
+SITE_URL="${SITE_URL:-https://www.ugakcent.ru}"
+SITE_URL="${SITE_URL%/}"
+PUBLIC_URL="${WATCHDOG_PUBLIC_URL:-$SITE_URL/api/v1/health}"
 SERVICE="${WATCHDOG_SERVICE:-yugaktsent-api}"
 FAIL_LIMIT="${WATCHDOG_FAIL_LIMIT:-2}"
 MAX_RESTARTS="${WATCHDOG_MAX_RESTARTS:-3}"
 DISK_LIMIT="${WATCHDOG_DISK_LIMIT:-90}"
 STATE_DIR="${WATCHDOG_STATE_DIR:-/var/lib/yugaktsent-watchdog}"
-HOST_LABEL="${WATCHDOG_LABEL:-yugaktsent.neeklo.ru}"
+HOST_LABEL="${WATCHDOG_LABEL:-${SITE_URL#https://}}"
 
 mkdir -p "$STATE_DIR"
 FAILS_FILE="$STATE_DIR/fails"

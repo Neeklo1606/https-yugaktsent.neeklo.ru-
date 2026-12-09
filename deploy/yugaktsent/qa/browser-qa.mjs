@@ -30,7 +30,7 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const BASE = (process.env.QA_BASE || "https://yugaktsent.neeklo.ru").replace(/\/$/, "");
+const BASE = (process.env.QA_BASE || "https://www.ugakcent.ru").replace(/\/$/, "");
 const ADMIN_BASE = process.env.QA_ADMIN_BASE?.replace(/\/$/, "");
 const OUT_DIR = join(process.cwd(), "qa-artifacts", new Date().toISOString().slice(0, 10));
 // QA_WIDTHS=320,375,390,430,768,1024,1280,1440,1920 — полная матрица ширин из плана запуска

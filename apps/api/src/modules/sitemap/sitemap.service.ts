@@ -49,7 +49,7 @@ export class SitemapService {
     return (
       this.config.get<string>('PUBLIC_SITE_URL') ||
       this.config.get<string>('VITE_PUBLIC_SITE_URL') ||
-      'https://yugaktsent.neeklo.ru'
+      'https://www.ugakcent.ru'
     ).replace(/\/+$/, '');
   }
 

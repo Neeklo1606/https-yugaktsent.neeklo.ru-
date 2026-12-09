@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Брендинг и регион для yugaktsent.neeklo.ru (запускать на сервере).
+# Брендинг и регион для ЮгАкцент (запускать на сервере). Домен — PUBLIC_SITE_URL (по умолчанию www.ugakcent.ru).
 ROOT="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
 LOGO_PUBLIC="${LOGO_PUBLIC:-/logo-yug-aktsent.png}"
 
-sudo -u postgres psql -v ON_ERROR_STOP=1 -d yugaktsent_lg <<'SQL'
+SITE_URL="${PUBLIC_SITE_URL:-https://www.ugakcent.ru}"
+
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v site_url="${SITE_URL%/}" -d yugaktsent_lg <<'SQL'
 UPDATE feed_regions SET is_enabled = false WHERE code <> 'anapa';
-UPDATE feed_regions SET is_enabled = true, name = 'Анапа', public_site_url = 'https://yugaktsent.neeklo.ru'
+UPDATE feed_regions SET is_enabled = true, name = 'Анапа', public_site_url = :'site_url'
   WHERE code = 'anapa';
 
 INSERT INTO site_settings (key, value, group_name, label, field_type, sort_order, updated_at)

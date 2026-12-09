@@ -25,7 +25,7 @@ export function validateWebhookUrl(raw: string): { ok: true; url: URL } | { ok: 
 @Injectable()
 export class LeadWebhookService {
   private readonly logger = new Logger(LeadWebhookService.name);
-  private readonly siteUrl = (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru');
+  private readonly siteUrl = (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru');
 
   constructor(private readonly prisma: PrismaService) {}
 

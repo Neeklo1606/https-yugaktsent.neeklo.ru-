@@ -23,7 +23,7 @@ import {
 } from '@/shared/experts/expert-profile';
 
 const SITE_URL =
-  (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+  (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
 
 /** Секция страницы: заголовок H2 и содержимое, без декоративных обёрток */
 const Section = ({ id, title, children, className }: { id?: string; title: string; children: React.ReactNode; className?: string }) => (

@@ -6,7 +6,7 @@
 # сервере), ставит временный конфиг только на :80 с /.well-known и выпускает
 # сертификат через certbot --webroot, затем ставит полный конфиг.
 #
-# Usage: SITE_DOMAIN=yugaktsent.neeklo.ru [CERTBOT_EMAIL=...] bash deploy/yugaktsent/scripts/install-nginx.sh
+# Usage: SITE_DOMAIN=www.ugakcent.ru [CERTBOT_EMAIL=...] bash deploy/yugaktsent/scripts/install-nginx.sh
 #
 # Переезд домена: REDIRECT_DOMAINS="ugakcent.ru yugaktsent.neeklo.ru" — эти домены отдают 301 на
 # https://SITE_DOMAIN$request_uri. Сертификат берётся из /etc/letsencrypt/live/<домен>, если он есть,
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
-SITE_DOMAIN="${SITE_DOMAIN:-yugaktsent.neeklo.ru}"
+SITE_DOMAIN="${SITE_DOMAIN:?Задайте SITE_DOMAIN (основной домен сайта, например www.ugakcent.ru)}"
 SRC="$DEPLOY_ROOT/deploy/yugaktsent/nginx"
 SITE_CONF="/etc/nginx/sites-available/${SITE_DOMAIN}.conf"
 SITE_LINK="/etc/nginx/sites-enabled/${SITE_DOMAIN}.conf"

@@ -47,7 +47,7 @@ import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
 import Reveal from '@/shared/components/Reveal';
 import { apartmentSeo } from '@/shared/seo/structured-seo';
 
-const SEO_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://yugaktsent.neeklo.ru';
+const SEO_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
 import RelatedListingsCarousel from '@/discovery/components/RelatedListingsCarousel';
 import CompareSessionChip from '@/shared/components/CompareSessionChip';
 import { recordBrowseHistory } from '@/shared/lib/record-browse-history';
