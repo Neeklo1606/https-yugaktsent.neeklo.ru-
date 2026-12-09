@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { AiRewriteService } from '../ai-settings/ai-rewrite.service';
 import { NewsService } from './news.service';
+import { NewsCrosspostService } from './news-crosspost.service';
 import {
   NEWS_PIPELINE_QUEUE,
   NEWS_JOB_IMPORT,
@@ -29,6 +30,7 @@ export class NewsPipelineService {
     private readonly news: NewsService,
     private readonly aiSettings: AiSettingsService,
     private readonly aiRewrite: AiRewriteService,
+    private readonly crosspost: NewsCrosspostService,
     @InjectQueue(NEWS_PIPELINE_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -249,6 +251,7 @@ export class NewsPipelineService {
     await this.prisma.newsPublishLog.create({
       data: { newsId, target: 'website', success: true },
     });
+    if (!row.isPublished) this.crosspost.dispatchAuto(newsId);
 
     return updated;
   }

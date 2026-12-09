@@ -14,11 +14,14 @@ import {
   MapPinned,
   Send,
   Building2,
+  Copy,
+  Megaphone,
   Webhook,
   XCircle,
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { copyToClipboard, type CrosspostStatus } from '@/admin/lib/news-crosspost';
 
 type SettingRow = { key: string; value: string };
 type Status = {
@@ -224,7 +227,29 @@ const KEYS = [
   'yandex_verification',
   'google_site_verification',
   'yandex_maps_api_key',
+  'news_crosspost_tg_enabled',
+  'news_crosspost_tg_chat_id',
+  'news_crosspost_tg_bot_token',
+  'news_crosspost_max_enabled',
+  'news_crosspost_max_chat_id',
 ];
+
+/** Ссылка на RSS-ленту для Дзена с кнопкой «Скопировать». */
+function RssLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <code className="min-w-0 flex-1 truncate rounded-lg bg-muted px-2.5 py-1.5 text-[12px]">{url}</code>
+      <button
+        type="button"
+        onClick={() => void copyToClipboard(url).then((ok) => setCopied(ok))}
+        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 text-[12px] font-medium hover:bg-muted"
+      >
+        <Copy className="h-3.5 w-3.5" /> {copied ? 'Скопировано' : 'Скопировать'}
+      </button>
+    </div>
+  );
+}
 
 /**
  * «Интеграции»: все ключи и подключения в одном месте, со статусом и кнопкой «Проверить».
@@ -239,6 +264,10 @@ export default function AdminIntegrations() {
   const status = useQuery({
     queryKey: ['admin', 'integrations', 'status'],
     queryFn: () => apiGet<Status>('/admin/integrations/status'),
+  });
+  const crosspost = useQuery({
+    queryKey: ['admin', 'news', 'crosspost-status'],
+    queryFn: () => apiGet<CrosspostStatus>('/admin/news/crosspost/status'),
   });
 
   const initial = useMemo(() => {
@@ -255,11 +284,13 @@ export default function AdminIntegrations() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'integrations', 'status'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'news', 'crosspost-status'] });
     },
   });
 
   const set = (key: string, v: string) => setValues((prev) => ({ ...prev, [key]: v }));
   const st = status.data;
+  const cp = crosspost.data;
 
   if (settings.isLoading) {
     return (
@@ -360,6 +391,57 @@ export default function AdminIntegrations() {
           onChange={set}
           footer={<TestButton path="/admin/integrations/max/test" label="Отправить тестовое сообщение" />}
         />
+
+        <IntegrationCard
+          icon={<Megaphone className="h-5 w-5" />}
+          title="Новости в Telegram, MAX и Дзен"
+          description="Опубликованная на сайте новость сама уходит в ваш канал: фото, заголовок, анонс и ссылка «Читать на сайте». Выключено, пока не заданы бот и канал."
+          badge={
+            <StatusBadge
+              ok={Boolean(cp?.telegram.enabled || cp?.max.enabled)}
+              okText={[cp?.telegram.enabled ? 'Telegram' : '', cp?.max.enabled ? 'MAX' : ''].filter(Boolean).join(' + ')}
+            />
+          }
+          fields={[
+            { key: 'news_crosspost_tg_enabled', label: 'Отправлять новости в Telegram-канал', toggle: true },
+            {
+              key: 'news_crosspost_tg_chat_id',
+              label: 'Telegram-канал',
+              placeholder: '@ug_akcent',
+              pattern: /^(@?[A-Za-z][A-Za-z0-9_]{3,31}|https?:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{3,31}\/?|-?\d{5,20})$/,
+              patternError: 'Нужно @имя_канала, ссылка t.me/имя или числовой id -100…',
+              hint: 'Добавьте бота в канал администратором с правом «Публикация сообщений».',
+            },
+            {
+              key: 'news_crosspost_tg_bot_token',
+              label: 'Токен бота для канала (необязательно)',
+              secret: true,
+              placeholder: cp?.telegram.tokenSet && !cp.telegram.ownToken ? 'Пусто — используется бот заявок' : '123456:ABC…',
+              hint: 'Пусто — посты публикует тот же бот, что присылает заявки (карточка «Заявки в Telegram»).',
+            },
+            { key: 'news_crosspost_max_enabled', label: 'Отправлять новости в канал MAX', toggle: true },
+            {
+              key: 'news_crosspost_max_chat_id',
+              label: 'chat_id канала MAX',
+              placeholder: '-71234567890',
+              pattern: /^-?\d{1,20}$/,
+              patternError: 'Только число (у каналов обычно со знаком минус)',
+              hint: 'Используется бот из карточки «Заявки в MAX» — добавьте его администратором канала.',
+            },
+          ]}
+          values={values}
+          onChange={set}
+          footer={<TestButton path="/admin/news/crosspost/check-telegram" label="Проверить Telegram-канал" />}
+        >
+          <div className="mt-4 space-y-2 rounded-xl bg-muted/40 p-3 text-[12px] leading-snug text-muted-foreground">
+            <p className="font-medium text-foreground">Дзен</p>
+            <p>
+              Подключите эту ссылку в Дзен-студии, если вам доступен импорт по RSS; иначе публикуйте вручную — в разделе «Новости»
+              у каждой опубликованной новости есть кнопка «Скопировать текст для Дзена».
+            </p>
+            {cp?.rssUrl ? <RssLink url={cp.rssUrl} /> : null}
+          </div>
+        </IntegrationCard>
 
         <IntegrationCard
           icon={<Building2 className="h-5 w-5" />}
