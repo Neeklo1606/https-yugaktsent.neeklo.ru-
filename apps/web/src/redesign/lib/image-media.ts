@@ -63,12 +63,33 @@ const SSK_RE = /^https?:\/\/bx\.sskuban\.ru\/(upload\/[^?#]+\.(?:png|jpe?g|webp)
 /** Файлы с нашего сервера: /uploads/… или полный адрес сайта (так их хранит API обложек) */
 const LOCAL_UPLOAD_RE = /^(?:https?:\/\/[^/]+)?\/(uploads\/.+\.(?:jpe?g|png|webp))$/i;
 
+/**
+ * Наши хосты: домен сайта, его вариант с www и без, плюс прежние адреса из `VITE_LEGACY_SITE_HOSTS`
+ * (через запятую; деплой ставит yugaktsent.neeklo.ru — в базе до миграции лежат абсолютные ссылки
+ * на старый домен, и без этого они пошли бы мимо ресайзера в полном размере и через 301).
+ */
+function ownHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const site = import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined;
+  if (site) {
+    try {
+      const host = new URL(site).host.toLowerCase();
+      hosts.add(host);
+      hosts.add(host.startsWith('www.') ? host.slice(4) : `www.${host}`);
+    } catch {
+      /* кривой адрес сайта — остаются legacy и текущий хост */
+    }
+  }
+  const legacy = (import.meta.env.VITE_LEGACY_SITE_HOSTS as string | undefined) ?? '';
+  for (const h of legacy.split(',')) if (h.trim()) hosts.add(h.trim().toLowerCase());
+  if (typeof window !== 'undefined' && window.location?.host) hosts.add(window.location.host.toLowerCase());
+  return hosts;
+}
+
 function isOwnOrigin(url: string): boolean {
   if (url.startsWith('/')) return true;
-  const site = import.meta.env.VITE_PUBLIC_SITE_URL;
   try {
-    const host = new URL(url).host;
-    return (site ? new URL(site).host === host : false) || (typeof window !== 'undefined' && window.location.host === host);
+    return ownHosts().has(new URL(url).host.toLowerCase());
   } catch {
     return false;
   }

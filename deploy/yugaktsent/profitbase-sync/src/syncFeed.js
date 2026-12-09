@@ -157,10 +157,40 @@ const MAX_HIDE_SHARE = Number(process.env.SYNC_MAX_HIDE_SHARE || 0.6);
  * Обложка ЖК — копия на нашем сервере, а не ссылка на сайт поставщика.
  * Фото, загруженное в админке, не перезаписываем.
  */
+/** Основной домен сайта, если PUBLIC_SITE_URL не передан (ecosystem.config.js передаёт его из .env) */
+export const DEFAULT_SITE_URL = "https://www.ugakcent.ru";
+/** Наши адреса: прежний (до переезда 2026-12-10) и оба варианта нового — картинки с них считаем своими */
+const OWN_MEDIA_HOSTS = ["yugaktsent.neeklo.ru", "www.ugakcent.ru", "ugakcent.ru"];
+
 /** API обложек принимает только полный адрес: /uploads/… → https://сайт/uploads/… */
-export function absoluteMediaUrl(url, site = process.env.PUBLIC_SITE_URL || "https://yugaktsent.neeklo.ru") {
+export function absoluteMediaUrl(url, site = process.env.PUBLIC_SITE_URL || DEFAULT_SITE_URL) {
   return typeof url === "string" && url.startsWith("/") ? `${site.replace(/\/$/, "")}${url}` : url;
 }
+
+/**
+ * Ключ сравнения своих картинок: путь без домена для /uploads/… и для наших хостов.
+ * После переезда в базе могут быть и старые, и новые адреса одного файла — синхронизация
+ * не должна принимать их за «фото из админки» и переставать обновлять обложку и галерею.
+ */
+export function ownMediaKey(url, site = process.env.PUBLIC_SITE_URL || DEFAULT_SITE_URL) {
+  if (typeof url !== "string") return url;
+  if (url.startsWith("/")) return url;
+  try {
+    const u = new URL(url);
+    const hosts = new Set(OWN_MEDIA_HOSTS);
+    try {
+      hosts.add(new URL(site).host);
+    } catch {
+      /* кривой PUBLIC_SITE_URL — только известные хосты */
+    }
+    return hosts.has(u.host) ? `${u.pathname}${u.search}` : url;
+  } catch {
+    return url;
+  }
+}
+
+const sameMediaList = (a, b) =>
+  a.length === b.length && a.every((u, i) => ownMediaKey(u) === ownMediaKey(b[i]));
 
 /**
  * Кандидаты в обложку по порядку: кадры дома из лотов, затем остальные фото без типа.
@@ -234,7 +264,7 @@ export async function syncGallery(lg, state, blockId, sources) {
     return "skipped";
   }
   const prevAbs = prev?.urls?.map((u) => absoluteMediaUrl(u)) ?? [];
-  const ours = current.length === 0 || (prevAbs.length > 0 && JSON.stringify(current) === JSON.stringify(prevAbs));
+  const ours = current.length === 0 || (prevAbs.length > 0 && sameMediaList(current, prevAbs));
   if (!ours) return "admin";
   const coverUrl = state.covers?.[blockId]?.url ?? null;
   if (prev && JSON.stringify(prev.srcs) === JSON.stringify(sources)) {
@@ -287,9 +317,13 @@ async function syncCover(lg, state, blockId, sources, skipMedia) {
   }
   // Наша обложка — пустая, ссылка поставщика или ранее скачанная нами копия
   const isOurs =
-    !current || /profitbase\.ru\//i.test(current) || current === src || current === savedAbs || current === saved?.url;
+    !current ||
+    /profitbase\.ru\//i.test(current) ||
+    current === src ||
+    (savedAbs != null && ownMediaKey(current) === ownMediaKey(savedAbs));
   if (!isOurs) return "admin";
   if (saved?.src && sources.includes(saved.src) && savedAbs) {
+    // Тот же файл на прежнем домене — переписываем адрес на текущий
     if (current !== savedAbs) await lg.setBlockCover(blockId, savedAbs);
     return "kept";
   }

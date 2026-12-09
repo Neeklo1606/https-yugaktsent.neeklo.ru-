@@ -120,7 +120,7 @@ export class LiveGridClient {
           isEnabled: true,
           mapCenterLat: lat,
           mapCenterLng: lng,
-          publicSiteUrl: process.env.PUBLIC_SITE_URL || "https://yugaktsent.neeklo.ru",
+          publicSiteUrl: process.env.PUBLIC_SITE_URL || "https://www.ugakcent.ru",
         },
       });
       console.log(`[profitbase-sync] created region ${code} id=${region.id}`);
