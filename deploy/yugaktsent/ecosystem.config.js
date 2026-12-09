@@ -1,4 +1,4 @@
-/** PM2 ecosystem for yugaktsent.neeklo.ru — no TrendAgent feed worker. */
+/** PM2 ecosystem for ЮгАкцент (www.ugakcent.ru) — no TrendAgent feed worker. */
 const fs = require('fs');
 const path = require('path');
 
@@ -29,7 +29,8 @@ const fileEnv = parseDotEnv(path.join(deployRoot, '.env'));
 const pick = (key, fallback = '') =>
   fileEnv[key] || process.env[key] || fallback;
 
-const publicSiteUrl = pick('PUBLIC_SITE_URL', 'https://yugaktsent.neeklo.ru');
+// Основной домен с 2026-12-10; на сервере задаётся PUBLIC_SITE_URL в .env
+const publicSiteUrl = pick('PUBLIC_SITE_URL', 'https://www.ugakcent.ru').replace(/\/+$/, '');
 const apiPort = pick('API_PORT', '3025');
 
 if (!pick('DATABASE_URL')) {
@@ -111,6 +112,10 @@ module.exports = {
       exec_mode: 'fork',
       env: {
         NODE_ENV: 'production',
+        // Домен для абсолютных ссылок на медиа и для пререндера после каждой синхронизации
+        // (prerender-web.sh). Без него пререндер берёт PUBLIC_SITE_URL из /etc/yugaktsent/api.env.
+        PUBLIC_SITE_URL: publicSiteUrl,
+        VITE_PUBLIC_SITE_URL: publicSiteUrl,
         LG_API_BASE: pick('LG_API_BASE', `http://127.0.0.1:${apiPort}/api/v1`),
         LG_ADMIN_EMAIL: pick('LG_ADMIN_EMAIL'),
         LG_ADMIN_PASSWORD: pick('LG_ADMIN_PASSWORD'),

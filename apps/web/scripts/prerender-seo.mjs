@@ -681,7 +681,8 @@ async function main() {
     return;
   }
 
-  const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://yugaktsent.neeklo.ru');
+  // На сервере домен передаёт deploy/yugaktsent/scripts/prerender-web.sh (из api.env); запасной — основной домен
+  const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://www.ugakcent.ru');
   const siteBrand = (process.env.VITE_DEFAULT_BRAND || process.env.SITE_BRAND || 'ЮгАкцент').trim();
   const sitemapIndexUrl = `${siteUrl}/api/v1/sitemap/sitemap-index.xml`;
   const apiBase = trimSlash(process.env.PRERENDER_API_BASE || `${siteUrl}/api/v1`);
@@ -697,8 +698,10 @@ async function main() {
   const templatePath = path.join(distDir, 'spa-template.html');
   if (!fs.existsSync(templatePath)) fs.copyFileSync(indexPath, templatePath);
   let baseHtml = fs.readFileSync(templatePath, 'utf8');
-  // index.html собран со старым адресом в og:url/og:image — при переезде на другой домен меняем на siteUrl
-  if (siteUrl !== 'https://yugaktsent.neeklo.ru') baseHtml = baseHtml.split('https://yugaktsent.neeklo.ru').join(siteUrl);
+  // Шаблон, собранный до переезда (старый адрес в og:url/og:image) или без подстановки домена, — приводим к siteUrl
+  for (const legacy of ['https://yugaktsent.neeklo.ru', '__LG_SITE_URL__']) {
+    if (legacy !== siteUrl) baseHtml = baseHtml.split(legacy).join(siteUrl);
+  }
   const ssrMod = await loadSsr(apiBase);
   let settings = {};
   try {

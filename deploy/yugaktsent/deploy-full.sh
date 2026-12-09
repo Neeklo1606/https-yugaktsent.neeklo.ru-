@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Полный деплой ЮгАкцент на yugaktsent.neeklo.ru.
+# Полный деплой ЮгАкцент (домен сайта — PUBLIC_SITE_URL в .env, с 2026-12-10 https://www.ugakcent.ru).
 # Запуск: bash /var/www/yugaktsent-lg/deploy/yugaktsent/deploy-full.sh
 
 PROJECT_DIR="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
@@ -58,7 +58,8 @@ pnpm --filter @lg/api build
 echo "→ Building frontend..."
 rm -rf apps/web/dist apps/web/node_modules/.vite
 rm -rf apps/web/public/assets apps/web/public/catalog apps/web/public/complex apps/web/public/index.html
-SITE_FOR_WEB="${VITE_PUBLIC_SITE_URL:-${PUBLIC_SITE_URL:-https://yugaktsent.neeklo.ru}}"
+# Домен только из окружения (.env): запасной адрес вернул бы canonical/og на старый домен с 301
+SITE_FOR_WEB="${VITE_PUBLIC_SITE_URL:-${PUBLIC_SITE_URL:?PUBLIC_SITE_URL не задан в .env}}"
 SITE_FOR_WEB="${SITE_FOR_WEB%/}"
 export VITE_PUBLIC_SITE_URL="$SITE_FOR_WEB"
 # Флаги прод-сборки (раньше задавались руками при ручной сборке — теперь здесь):
@@ -71,14 +72,16 @@ export VITE_IMAGE_PROXY_LOCAL="${VITE_IMAGE_PROXY_LOCAL:-1}"
 # Ресайз планировок ССК (/img/<w>/ssk/…): включать =1 только после правки nginx (docs/ops/nginx-2026-12-06-ssk-resize.md)
 export VITE_IMAGE_PROXY_SSK_RESIZE="${VITE_IMAGE_PROXY_SSK_RESIZE:-1}"
 export VITE_ADMIN_DEMO_EDITING="${VITE_ADMIN_DEMO_EDITING:-1}"
+# Картинки со старого адреса (абсолютные ссылки в базе до миграции 2026-12-10-domain-move.sql) — тоже «свои»
+export VITE_LEGACY_SITE_HOSTS="${VITE_LEGACY_SITE_HOSTS-yugaktsent.neeklo.ru}"
 # Пререндер страниц ЖК берёт список из локального API, а не через домен:
 # во время переезда DNS ещё может смотреть на старый сервер.
 # На самом первом деплое API ещё не запущен — пререндерятся только / и /catalog;
 # после первой синхронизации фидов запустите deploy-full.sh повторно.
 export PRERENDER_API_BASE="${PRERENDER_API_BASE:-http://127.0.0.1:${API_PORT}/api/v1}"
 pnpm build:web
-# index.html, robots.txt, sitemap.xml содержат исходный домен строкой —
-# при переезде на другой домен переписываем его в готовой сборке.
+# Домен в index.html/robots.txt/sitemap.xml подставляет сборка (vite.config.ts); замена ниже —
+# страховка от старого адреса, если он остался в HTML/текстах сборки.
 if [ "$SITE_FOR_WEB" != "https://yugaktsent.neeklo.ru" ]; then
   echo "→ Домен сборки: $SITE_FOR_WEB (замена в dist)"
   grep -rlF "https://yugaktsent.neeklo.ru" apps/web/dist --include='*.html' --include='*.txt' --include='*.xml' \
