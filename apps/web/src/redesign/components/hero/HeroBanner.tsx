@@ -29,6 +29,9 @@ function isExternal(href: string): boolean {
  * Слайды заводятся в админке («Главная: баннеры»), текст лежит на тёмном
  * градиенте слева — читаемость не зависит от того, какое фото загрузили.
  */
+/** Главный посыл компании на первом экране — формулировка заказчика (09.12) */
+const HERO_HEADLINE = 'Все новостройки Юга от застройщиков без комиссий и переплат';
+
 const HeroBanner = ({ search }: { search?: ReactNode }) => {
   const { data: settings, isLoading: settingsLoading } = useSiteSettings();
   const { shortName } = useSiteBrand();
@@ -136,7 +139,7 @@ const HeroBanner = ({ search }: { search?: ReactNode }) => {
     <div key="hero-search" className="pointer-events-none absolute inset-0 z-30 hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-8">
       <div className="pointer-events-auto flex w-full flex-col items-center gap-5 text-center">
         <div>
-          <p className="text-display text-white">Квартиры в новостройках юга</p>
+          <p className="text-display mx-auto max-w-[1040px] text-white">{HERO_HEADLINE}</p>
           <p className="mt-2 text-lg text-white/85 tabular-nums">{heroSubline}</p>
         </div>
         {search}
@@ -237,6 +240,14 @@ const HeroBanner = ({ search }: { search?: ReactNode }) => {
 
       {/* Скрим: на телефоне снизу (там текст); на десктопе ровное затемнение — по центру поиск и заголовок */}
       <div className={cn('absolute inset-0 bg-gradient-to-t from-graphite/90 via-graphite/45 to-graphite/5', search ? 'lg:bg-none lg:bg-graphite/55' : 'lg:bg-gradient-to-r lg:from-graphite/80 lg:via-graphite/40 lg:to-transparent')} aria-hidden />
+
+      {/* Телефон и планшет: главный посыл компании — сверху баннера, над слайдом ЖК (правка заказчика 09.12) */}
+      <div className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-graphite/70 to-transparent pb-8 pt-3 sm:pt-5', search && 'lg:hidden')}>
+        <div className="container-page">
+          {/* Справа — место под счётчик слайдов «1 / 5» */}
+          <p className="pr-16 text-[17px] font-semibold leading-tight text-white sm:pr-0 sm:text-2xl">{HERO_HEADLINE}</p>
+        </div>
+      </div>
 
       <div className={cn('container-page relative z-10 flex h-full flex-col justify-end pb-9 sm:pb-12 lg:justify-center lg:pb-0', search && 'lg:hidden')}>
         <div className="max-w-[680px]">

@@ -1,7 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Menu, MessageCircle, Phone, Send, X, Youtube } from 'lucide-react';
-import VkIcon from '@/shared/components/icons/VkIcon';
 import { cn } from '@/lib/utils';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
@@ -54,7 +53,6 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
   // Ссылки на каналы заполняет заказчик в админке; пустые — иконку не рисуем.
   const telegramUrl = settingOptional(siteSettings, 'telegram_url');
   const youtubeUrl = settingOptional(siteSettings, 'youtube_url');
-  const vkUrl = settingOptional(siteSettings, 'vk_url');
   const maxUrl = settingOptional(siteSettings, 'max_url');
   const phoneMain = settingOptional(siteSettings, 'phone_main');
 
@@ -75,13 +73,13 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
   const isActive = (item: (typeof NAV_ITEMS)[number]) => item.match(location.pathname, location.search);
 
   /**
-   * Каналы связи: рисуем только те, у которых в настройках заполнен адрес.
+   * Каналы связи в шапке — Telegram, MAX, YouTube (правка заказчика 09.12: MAX вместо ВКонтакте;
+   * ВК, Дзен и Rutube — в подвале). Рисуем только те, у которых в настройках заполнен адрес.
    * Иконка, ведущая в никуда, хуже отсутствующей.
    */
-  const SOCIALS: { url?: string; label: string; icon: typeof Send | typeof VkIcon }[] = [
+  const SOCIALS: { url?: string; label: string; icon: typeof Send }[] = [
     { url: telegramUrl, label: 'Telegram', icon: Send },
     { url: maxUrl, label: 'MAX', icon: MessageCircle },
-    { url: vkUrl, label: 'ВКонтакте', icon: VkIcon },
     { url: youtubeUrl, label: 'YouTube', icon: Youtube },
   ];
 

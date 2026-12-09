@@ -561,3 +561,20 @@ export const DEFAULT_MORTGAGE_SITE_SETTINGS: Array<{
     sortOrder: 2,
   },
 ];
+
+/**
+ * Каналы компании (группа «Соцсети»), добавлены 09.12 по правкам заказчика.
+ * Шапка показывает Telegram, MAX и YouTube; подвал — все заполненные каналы.
+ */
+export const DEFAULT_SOCIAL_SITE_SETTINGS: Array<{
+  key: string;
+  value: string;
+  groupName: string;
+  label: string;
+  fieldType: SiteSettingFieldType;
+  sortOrder: number;
+}> = [
+  { key: 'max_url', value: '', groupName: 'social', label: 'MAX (ссылка на канал или чат)', fieldType: SiteSettingFieldType.URL, sortOrder: 4 },
+  { key: 'dzen_url', value: '', groupName: 'social', label: 'Дзен', fieldType: SiteSettingFieldType.URL, sortOrder: 5 },
+  { key: 'rutube_url', value: '', groupName: 'social', label: 'Rutube', fieldType: SiteSettingFieldType.URL, sortOrder: 6 },
+];

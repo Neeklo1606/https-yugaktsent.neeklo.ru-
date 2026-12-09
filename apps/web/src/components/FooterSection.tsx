@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Phone, Mail, MapPin, Clock, MessageCircle, Send, Youtube } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, MessageCircle, Newspaper, PlayCircle, Send, Youtube } from 'lucide-react';
 import VkIcon from '@/shared/components/icons/VkIcon';
 import { cn } from '@/lib/utils';
 import { settingOptional, useSiteSettings } from '@/redesign/hooks/useSiteSettings';
@@ -66,6 +66,8 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
   const youtubeUrl = settingOptional(s, 'youtube_url');
   const vkUrl = settingOptional(s, 'vk_url');
   const maxUrl = settingOptional(s, 'max_url');
+  const dzenUrl = settingOptional(s, 'dzen_url');
+  const rutubeUrl = settingOptional(s, 'rutube_url');
   const inn = settingOptional(s, 'inn');
   const ogrn = settingOptional(s, 'ogrn');
   const legalEntity = settingOptional(s, 'legal_entity');
@@ -78,6 +80,8 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
     { url: maxUrl, label: 'Мессенджер MAX', short: 'MAX', Icon: MessageCircle },
     { url: vkUrl, label: 'ВКонтакте', short: 'ВКонтакте', Icon: VkIcon },
     { url: youtubeUrl, label: 'YouTube', short: 'YouTube', Icon: Youtube },
+    { url: dzenUrl, label: 'Дзен', short: 'Дзен', Icon: Newspaper },
+    { url: rutubeUrl, label: 'Rutube', short: 'Rutube', Icon: PlayCircle },
   ].flatMap((x) => (x.url ? [{ ...x, url: x.url }] : []));
 
   const officeLat = settingOptional(s, 'office_lat');
