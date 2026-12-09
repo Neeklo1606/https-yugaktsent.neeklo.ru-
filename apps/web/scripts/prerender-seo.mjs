@@ -19,11 +19,14 @@ function trimSlash(u) {
   return String(u || '').replace(/\/+$/, '');
 }
 
+// `$` тоже экранируем: результат подставляется в String.replace(), где `$&`, `$'` из названия ЖК
+// или новости превратились бы в куски самой страницы
 function escapeAttr(s) {
   return String(s)
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;');
+    .replace(/</g, '&lt;')
+    .replace(/\$/g, '&#36;');
 }
 
 function escapeXml(s) {
@@ -115,7 +118,7 @@ function patchOgImage(html, image) {
 /** id совпадает с тем, что ставит приложение (useEntitySeoMeta / SeoJsonLd) — после загрузки JS скрипт не дублируется */
 function jsonLdTag(value, id, dataPath = null) {
   if (!value) return '';
-  return `<script type="application/ld+json" id="${id}"${dataPath ? ` data-path="${escapeAttr(dataPath)}"` : ''}>${JSON.stringify(value).replace(/</g, '\\u003c')}</script>`;
+  return `<script type="application/ld+json" id="${id}"${dataPath ? ` data-path="${escapeAttr(dataPath)}"` : ''}>${JSON.stringify(value).replace(/</g, '\\u003c').replace(/\$/g, '\\u0024')}</script>`;
 }
 
 function writeHtml(relDir, baseHtml, patch) {
@@ -221,7 +224,11 @@ async function loadSsr(apiBase) {
 }
 
 function jsonForScript(value) {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\$/g, '\\u0024')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**
