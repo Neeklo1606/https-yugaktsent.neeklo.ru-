@@ -15,6 +15,9 @@ function make(settings: Record<string, string>, opts: { news?: Record<string, un
     mediaFile: { findFirst: vi.fn(async () => null) },
     newsPublishLog: {
       findMany: vi.fn(async ({ where }: { where: { newsId: number } }) => logs.filter((l) => l.newsId === where.newsId)),
+      findFirst: vi.fn(async ({ where }: { where: { newsId: number; target: string; success: boolean } }) =>
+        logs.find((l) => l.newsId === where.newsId && l.target === where.target && l.success === where.success) ?? null,
+      ),
       create: vi.fn(async ({ data }: { data: Omit<Log, 'createdAt'> }) => {
         logs.push({ ...data, createdAt: new Date() });
         return data;
@@ -97,5 +100,88 @@ describe('NewsCrosspostService', () => {
     expect(body.photo).toMatch(/^https:\/\/.+\/uploads\/c\.jpg$/);
     expect(body.caption).toMatch(/<a href="https:\/\/.+\/news\/start">Читать на сайте<\/a>$/);
     expect(body.parse_mode).toBe('HTML');
+  });
+
+  it('журнал прочитан до чужой отправки (гонка двух публикаций) — перепроверка по базе, дубля нет', async () => {
+    const { svc, prisma, fetchImpl, logs } = make(TG_ON);
+    // первый вызов уже отправил новость, но второй успел прочитать журнал раньше — пустым
+    logs.push({ newsId: 1, target: 'telegram', success: true, errorMessage: null, createdAt: new Date() });
+    prisma.newsPublishLog.findMany.mockResolvedValueOnce([]);
+    expect((await svc.crosspost(1, { auto: true })).telegram.status).toBe('already');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('MAX: включён — отправляет один раз, повтор автоматически не шлёт, токен только в заголовке', async () => {
+    const MAX_ON = { news_crosspost_max_enabled: '1', news_crosspost_max_chat_id: '-1001', max_bot_token: 'MAX-SECRET-TOKEN-1' };
+    const { svc, fetchImpl } = make(MAX_ON, { fetch: () => new Response('{}', { status: 200 }) });
+    expect((await svc.crosspost(1, { auto: true })).max.status).toBe('ok');
+    expect((await svc.crosspost(1, { auto: true })).max.status).toBe('already');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).not.toContain('MAX-SECRET-TOKEN-1');
+    expect(String(init.body)).not.toContain('MAX-SECRET-TOKEN-1');
+    expect((init.headers as Record<string, string>).Authorization).toBe('MAX-SECRET-TOKEN-1');
+  });
+
+  it('MAX: ошибка 401 — понятный текст, токена нет ни в результате, ни в журнале, ни в логе', async () => {
+    const MAX_ON = { news_crosspost_max_enabled: '1', news_crosspost_max_chat_id: '-1001', max_bot_token: 'MAX-SECRET-TOKEN-1' };
+    const { svc, logs, warn } = make(MAX_ON, { fetch: () => new Response('MAX-SECRET-TOKEN-1 invalid', { status: 401 }) });
+    const r = await svc.crosspost(1, { auto: true });
+    expect(r.max).toMatchObject({ status: 'failed', error: expect.stringMatching(/Неверный токен/) });
+    const everything = JSON.stringify(r) + JSON.stringify(logs) + warn.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(everything).not.toContain('MAX-SECRET-TOKEN-1');
+  });
+
+  it('статус и проверка канала без токена: секреты не отдаются, в сеть ничего не уходит', async () => {
+    const { svc, fetchImpl } = make({ news_crosspost_tg_enabled: '1', news_crosspost_tg_chat_id: '@ug_akcent' });
+    const st = await svc.status();
+    expect(st.telegram).toMatchObject({ enabled: false, tokenSet: false });
+    expect(await svc.checkTelegram()).toEqual({ ok: false, error: 'Не задан токен бота' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const withToken = make({ ...TG_ON, max_bot_token: 'MAX-SECRET-TOKEN-1' });
+    const json = JSON.stringify(await withToken.svc.status());
+    expect(json).not.toContain('SECRET-TOKEN');
+    expect(json).toContain('rss.xml');
+  });
+
+  it('проверка канала: ошибка Telegram не раскрывает токен', async () => {
+    const { svc } = make(TG_ON, {
+      fetch: () => new Response(JSON.stringify({ ok: false, error_code: 400, description: 'weird 123456:SECRET-TOKEN echo' }), { status: 400 }),
+    });
+    const r = await svc.checkTelegram();
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain('SECRET-TOKEN');
+  });
+
+  it('заголовок с HTML и анонс экранируются для parse_mode=HTML', async () => {
+    const { svc, fetchImpl } = make(TG_ON, {
+      news: {
+        id: 1,
+        slug: 'x',
+        title: 'Цены <b>выросли</b> & <script>alert(1)</script>',
+        body: '<p>Текст <a href="javascript:alert(1)">ссылка</a> &lt;i&gt;</p>',
+        seoDescription: null,
+        rewrittenText: null,
+        imageUrl: null,
+        isPublished: true,
+        telegramChannel: null,
+      },
+    });
+    await svc.crosspost(1, { auto: true });
+    const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body.text).toContain('&lt;b&gt;выросли&lt;/b&gt; &amp; &lt;script&gt;');
+    expect(body.text).not.toMatch(/<script|javascript:/);
+    expect(body.text).toContain('&lt;i&gt;');
+    // разрешены только наши теги <b> и <a href="https://…">
+    const tags = body.text.match(/<\/?[a-z]+[^>]*>/g) ?? [];
+    for (const t of tags) expect(t).toMatch(/^<\/?b>$|^<a href="https:\/\/[^"]+">$|^<\/a>$/);
+  });
+
+  it('журнал отправок не ломает список новостей, если база журнала недоступна', async () => {
+    const { svc, prisma } = make(TG_ON);
+    prisma.newsPublishLog.findMany.mockRejectedValueOnce(new Error('db down'));
+    const rows = await svc.attachStatus([{ id: 1 }]);
+    expect(rows).toEqual([{ id: 1, crosspost: {} }]);
   });
 });

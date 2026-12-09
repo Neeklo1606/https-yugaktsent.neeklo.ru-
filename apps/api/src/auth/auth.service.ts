@@ -15,6 +15,7 @@ import { ChangePasswordDto, LinkEmailDto, LoginDto, RegisterDto, TokensDto } fro
 import { verifyTelegramLoginWidget } from './telegram-login.util';
 import { normalizeLoginPhone, phoneLookupVariants } from './phone-normalize.util';
 import { MediaService } from '../modules/media/media.service';
+import { safeEqual } from '../monitoring/metrics-access.util';
 import type { Express } from 'express';
 
 interface JwtPayload {
@@ -25,6 +26,11 @@ interface JwtPayload {
 
 /** Сколько одновременных входов хранить на пользователя (устройства + служебные клиенты) */
 const MAX_SESSIONS_PER_USER = 20;
+
+/** bcrypt-хеш случайной строки (cost 10, как у паролей) — для выравнивания времени ответа при неизвестном логине. */
+export const DUMMY_BCRYPT_HASH = '$2b$10$J1rMIPwetBW3iqCV2TvmHOJqvlCoeIxDOkA8wk.v1e5YEmFGUf8cy';
+/** Минимальная длина telegram_bot_internal_secret, при которой обмен на токены вообще включается. */
+export const MIN_INTERNAL_SECRET_LENGTH = 24;
 
 @Injectable()
 export class AuthService {
@@ -63,13 +69,10 @@ export class AuthService {
     }
 
     if (!user || !user.passwordHash) {
+      // Сравнение с фиктивным хешем: ответ для несуществующего адреса не быстрее, чем для существующего
+      await bcrypt.compare(String(dto.password ?? ''), DUMMY_BCRYPT_HASH);
       this.logAuthFailure('user_not_found_or_no_password', email ?? phoneRaw);
       throw new UnauthorizedException('Неверный email или пароль');
-    }
-
-    if (!user.isActive) {
-      this.logAuthFailure('account_disabled', user.email ?? user.id);
-      throw new UnauthorizedException('Аккаунт деактивирован');
     }
 
     const t0 = Date.now();
@@ -78,6 +81,12 @@ export class AuthService {
     if (!isMatch) {
       this.logAuthFailure('password_mismatch', user.email ?? user.id);
       throw new UnauthorizedException('Неверный email или пароль');
+    }
+
+    // О блокировке сообщаем только тому, кто знает пароль — иначе по ответу видно, что аккаунт существует
+    if (!user.isActive) {
+      this.logAuthFailure('account_disabled', user.email ?? user.id);
+      throw new UnauthorizedException('Аккаунт деактивирован');
     }
 
     return this.issueTokensForUser(user.id);
@@ -408,8 +417,9 @@ export class AuthService {
   }
 
   async refreshTelegramToken(telegramId: number, secretHeader?: string): Promise<TokensDto> {
-    const secret = await this.getSiteSettingValue('telegram_bot_internal_secret');
-    if (!secret || !secretHeader || secretHeader !== secret) {
+    const secret = (await this.getSiteSettingValue('telegram_bot_internal_secret'))?.trim() ?? '';
+    // Короткий секрет не принимаем вовсе (подбор); сравнение — за постоянное время
+    if (secret.length < MIN_INTERNAL_SECRET_LENGTH || !secretHeader || !safeEqual(secretHeader, secret)) {
       throw new UnauthorizedException('Нет доступа');
     }
     const user = await this.prisma.user.findFirst({

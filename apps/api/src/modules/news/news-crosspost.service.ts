@@ -128,6 +128,12 @@ export class NewsCrosspostService {
       }
       this.inFlight.add(lock);
       try {
+        // Журнал читали до блокировки: за это время параллельный вызов мог уже отправить новость.
+        // Перепроверяем по базе прямо перед отправкой, чтобы в канале не было дубля.
+        if (!opts.force && (await this.alreadySent(newsId, ch))) {
+          out[ch] = { status: 'already' };
+          continue;
+        }
         out[ch] = await this.sendOne(ch, s, input, cover, newsId);
       } finally {
         this.inFlight.delete(lock);
@@ -161,6 +167,14 @@ export class NewsCrosspostService {
       await this.writeLog(newsId, ch, false, ru);
       return { status: 'failed', error: ru };
     }
+  }
+
+  private async alreadySent(newsId: number, target: CrosspostChannel): Promise<boolean> {
+    const row = await this.prisma.newsPublishLog.findFirst({
+      where: { newsId, target, success: true },
+      select: { id: true },
+    });
+    return row != null;
   }
 
   private async writeLog(newsId: number, target: CrosspostChannel, success: boolean, errorMessage: string | null) {
