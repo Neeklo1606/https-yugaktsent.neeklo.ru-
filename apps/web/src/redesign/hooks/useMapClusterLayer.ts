@@ -38,6 +38,19 @@ type Options = {
    * Дальше карту двигает только пользователь — иначе подгрузка меток по видимой области спорила бы с ним.
    */
   fitToMarkers?: boolean;
+  /**
+   * Ключ набора меток (город или «все города»). Сменился — старые метки уже не в счёт:
+   * карта сразу едет к `regionCenter` с масштабом `regionZoom`, а масштаб по меткам
+   * подгоняется, когда придут метки нового набора.
+   */
+  fitKey?: string | number | null;
+  /** Масштаб при переезде к `regionCenter` после смены `fitKey` (по умолчанию — `defaultZoom`) */
+  regionZoom?: number;
+  /**
+   * Отступы при подгонке масштаба [верх, право, низ, лево], px. Нужны, когда часть карты
+   * закрыта (на телефоне — шторка со списком снизу): метки не должны прятаться под ней.
+   */
+  fitMargin?: [number, number, number, number] | null;
 };
 
 /** Ближе этого масштаба при подгонке не подходим (одна метка — не до уровня подъезда) */
@@ -62,8 +75,18 @@ export function useMapClusterLayer({
   regionCenter,
   clickMode = 'select',
   fitToMarkers = false,
+  fitKey,
+  regionZoom,
+  fitMargin,
 }: Options) {
+  const fitMarginRef = useRef(fitMargin);
+  fitMarginRef.current = fitMargin;
   const fitDoneRef = useRef(false);
+  const prevFitKeyRef = useRef(fitKey);
+  /** Ключ сменился, а метки ещё старые — не подгонять масштаб под них */
+  const awaitingNewMarkersRef = useRef(false);
+  /** Метки, стоявшие на карте в момент смены ключа: пока перерисовываются они же — это не новый набор */
+  const staleIdsSigRef = useRef('');
   const mapInstance = useRef<any>(null);
   const clustererRef = useRef<any>(null);
   const placemarksRef = useRef<Map<string, any>>(new Map());
@@ -123,12 +146,26 @@ export function useMapClusterLayer({
   }, [ready, regionCenter, defaultCenter, defaultZoom, mapRef]);
 
   useEffect(() => {
+    // Новый город или «все города»: метки на карте — от прошлого набора
+    if (prevFitKeyRef.current === fitKey) return;
+    prevFitKeyRef.current = fitKey;
+    fitDoneRef.current = false;
+    awaitingNewMarkersRef.current = true;
+    staleIdsSigRef.current = markerIdsSignature([...descriptorsByIdRef.current.keys()]);
+    if (mapInstance.current && regionCenter) {
+      mapInstance.current.setCenter(regionCenter, regionZoom ?? defaultZoom, { duration: 300 });
+    }
+  }, [fitKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
     // Новый регион — метки другого города: подгоняем масштаб заново
     fitDoneRef.current = false;
     if (!mapInstance.current || !regionCenter) return;
+    // Набор сменился (эффект выше уже отправил карту к центру) — ждём новых меток
+    if (awaitingNewMarkersRef.current) return;
     // Метки уже стоят (центр региона пришёл позже) — масштаб по ним, а не по центру
     if (fitToMarkers && clustererRef.current && placemarksRef.current.size > 0) {
-      fitDoneRef.current = fitMapToClusterer(mapInstance.current, clustererRef.current, placemarksRef.current.size);
+      fitDoneRef.current = fitMapToClusterer(mapInstance.current, clustererRef.current, placemarksRef.current.size, fitMarginRef.current);
       return;
     }
     mapInstance.current.setCenter(regionCenter);
@@ -195,9 +232,14 @@ export function useMapClusterLayer({
     map.geoObjects.add(clusterer);
     clustererRef.current = clusterer;
 
-    if (fitToMarkers && !fitDoneRef.current) {
-      fitDoneRef.current = fitMapToClusterer(map, clusterer, descriptors.length);
+    // После смены ключа перерисовка тех же меток (например, из-за масштаба) — ещё не новый набор
+    const staleSet =
+      awaitingNewMarkersRef.current &&
+      markerIdsSignature(descriptors.map((d) => d.id)) === staleIdsSigRef.current;
+    if (fitToMarkers && !fitDoneRef.current && !staleSet) {
+      fitDoneRef.current = fitMapToClusterer(map, clusterer, descriptors.length, fitMarginRef.current);
     }
+    if (!staleSet) awaitingNewMarkersRef.current = false;
     prevSignatureRef.current = layerSignature;
     prevActiveRef.current = prevActive;
 
@@ -239,8 +281,18 @@ export function useMapClusterLayer({
   return { mapInstance, markerMode };
 }
 
+/** Подпись набора меток без учёта порядка — понять, тот же это набор или новый */
+export function markerIdsSignature(ids: string[]): string {
+  return [...ids].sort().join('|');
+}
+
 /** Подгонка масштаба под метки кластера; true — подогнали */
-function fitMapToClusterer(map: any, clusterer: any, count: number): boolean {
+function fitMapToClusterer(
+  map: any,
+  clusterer: any,
+  count: number,
+  margin?: [number, number, number, number] | null,
+): boolean {
   try {
     if (count === 1) {
       const pm = clusterer.getGeoObjects?.()[0];
@@ -251,7 +303,7 @@ function fitMapToClusterer(map: any, clusterer: any, count: number): boolean {
     }
     const bounds = clusterer.getBounds?.();
     if (!bounds) return false;
-    void Promise.resolve(map.setBounds(bounds, { checkZoomRange: true, zoomMargin: 48 })).then(() => {
+    void Promise.resolve(map.setBounds(bounds, { checkZoomRange: true, zoomMargin: margin ?? 48 })).then(() => {
       const z = map.getZoom?.();
       if (typeof z === 'number' && z > FIT_MAX_ZOOM) map.setZoom(FIT_MAX_ZOOM);
     });
