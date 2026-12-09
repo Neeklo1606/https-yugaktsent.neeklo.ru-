@@ -605,6 +605,7 @@ export const DEFAULT_MORTGAGE_SITE_SETTINGS: Array<{
 /**
  * Каналы компании (группа «Соцсети»), добавлены 09.12 по правкам заказчика.
  * Шапка показывает Telegram, MAX и YouTube; подвал — все заполненные каналы.
+ * Значения — ссылки заказчика (09.12): ставятся только при создании строки, правки из админки не трогаются.
  */
 export const DEFAULT_SOCIAL_SITE_SETTINGS: Array<{
   key: string;
@@ -614,7 +615,7 @@ export const DEFAULT_SOCIAL_SITE_SETTINGS: Array<{
   fieldType: SiteSettingFieldType;
   sortOrder: number;
 }> = [
-  { key: 'max_url', value: '', groupName: 'social', label: 'MAX (ссылка на канал или чат)', fieldType: SiteSettingFieldType.URL, sortOrder: 4 },
-  { key: 'dzen_url', value: '', groupName: 'social', label: 'Дзен', fieldType: SiteSettingFieldType.URL, sortOrder: 5 },
+  { key: 'max_url', value: 'https://max.ru/u/f9LHodD0cOL5A61v_GflEAoYdBq8VlYV5jqA0Rb4e4URuI0MSGkB5xcryEo', groupName: 'social', label: 'MAX (ссылка на канал или чат)', fieldType: SiteSettingFieldType.URL, sortOrder: 4 },
+  { key: 'dzen_url', value: 'https://dzen.ru/ug_akcent', groupName: 'social', label: 'Дзен', fieldType: SiteSettingFieldType.URL, sortOrder: 5 },
   { key: 'rutube_url', value: '', groupName: 'social', label: 'Rutube', fieldType: SiteSettingFieldType.URL, sortOrder: 6 },
 ];

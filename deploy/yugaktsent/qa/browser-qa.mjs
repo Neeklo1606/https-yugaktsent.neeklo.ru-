@@ -77,7 +77,7 @@ async function publicRoutes() {
   const listings = await api("/listings?per_page=1&kind=APARTMENT").catch(() => null);
   const first = listings?.data?.[0];
   if (first) routes.push({ path: `/apartment/${first.id}`, name: "Квартира" });
-  const experts = ["vladislav-goncharov"];
+  const experts = ["vladislav-goncharov", "nina-fedorets", "anastasia-zhumabaeva"];
   for (const s of experts) routes.push({ path: `/experts/${s}`, name: "Эксперт" });
   return routes.map((r) => ({ ...r, base: BASE }));
 }

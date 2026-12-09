@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Phone, Mail, MapPin, Clock, MessageCircle, Newspaper, PlayCircle, Send, Youtube } from 'lucide-react';
 import VkIcon from '@/shared/components/icons/VkIcon';
+import { socialUrl } from '@/shared/lib/social-links';
 import { cn } from '@/lib/utils';
 import { settingOptional, useSiteSettings } from '@/redesign/hooks/useSiteSettings';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
@@ -62,25 +63,30 @@ const FooterSection = React.forwardRef<HTMLElement, FooterProps>(({ reserveMobil
   const phoneSecondary = settingOptional(s, 'phone_secondary');
   const emailVal = settingOptional(s, 'email') ?? settingOptional(s, 'contacts_email');
   const addressVal = settingOptional(s, 'address') ?? settingOptional(s, 'contacts_address');
-  const telegramUrl = settingOptional(s, 'telegram_url');
-  const youtubeUrl = settingOptional(s, 'youtube_url');
-  const vkUrl = settingOptional(s, 'vk_url');
-  const maxUrl = settingOptional(s, 'max_url');
-  const dzenUrl = settingOptional(s, 'dzen_url');
-  const rutubeUrl = settingOptional(s, 'rutube_url');
+  // Настройки не загрузились — адреса заказчика по умолчанию (social-links.ts)
+  const telegramUrl = socialUrl(s, 'telegram_url');
+  const youtubeUrl = socialUrl(s, 'youtube_url');
+  const vkUrl = socialUrl(s, 'vk_url');
+  const maxUrl = socialUrl(s, 'max_url');
+  const dzenUrl = socialUrl(s, 'dzen_url');
+  const rutubeUrl = socialUrl(s, 'rutube_url');
   const inn = settingOptional(s, 'inn');
   const ogrn = settingOptional(s, 'ogrn');
   const legalEntity = settingOptional(s, 'legal_entity');
   /** ОГРНИП — 15 цифр, ОГРН юрлица — 13 */
   const ogrnLabel = ogrn && ogrn.replace(/\D/g, '').length === 15 ? 'ОГРНИП' : 'ОГРН';
 
-  /** Каналы связи: рисуем только заполненные, иконка в никуда хуже отсутствующей */
+  /**
+   * Каналы связи: рисуем только заполненные, иконка в никуда хуже отсутствующей.
+   * Порядок — как в карточке Владислава (expert-profile.ts): MAX, Telegram, YouTube, Дзен, ВК; Rutube последним.
+   */
   const SOCIAL_LINKS = [
-    { url: telegramUrl, label: 'Telegram', short: 'Telegram', Icon: Send as typeof Send | typeof VkIcon },
-    { url: maxUrl, label: 'Мессенджер MAX', short: 'MAX', Icon: MessageCircle },
-    { url: vkUrl, label: 'ВКонтакте', short: 'ВКонтакте', Icon: VkIcon },
+    // Подпись «MAX» стоит рядом — значок-облачко, чтобы не читалось «MAX MAX»
+    { url: maxUrl, label: 'Мессенджер MAX', short: 'MAX', Icon: MessageCircle as typeof Send | typeof VkIcon },
+    { url: telegramUrl, label: 'Telegram', short: 'Telegram', Icon: Send },
     { url: youtubeUrl, label: 'YouTube', short: 'YouTube', Icon: Youtube },
     { url: dzenUrl, label: 'Дзен', short: 'Дзен', Icon: Newspaper },
+    { url: vkUrl, label: 'ВКонтакте', short: 'ВКонтакте', Icon: VkIcon },
     { url: rutubeUrl, label: 'Rutube', short: 'Rutube', Icon: PlayCircle },
   ].flatMap((x) => (x.url ? [{ ...x, url: x.url }] : []));
 

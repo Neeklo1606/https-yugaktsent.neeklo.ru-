@@ -1,10 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { Menu, MessageCircle, Phone, Send, X, Youtube } from 'lucide-react';
+import { Menu, Phone, Send, X, Youtube } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
 import { telHref } from '@/lib/contact-links';
+import MaxIcon from '@/shared/components/icons/MaxIcon';
+import { socialUrl } from '@/shared/lib/social-links';
 import MobileTabBar from '@/redesign/components/MobileTabBar';
 import ConsultationFlow from '@/redesign/components/ConsultationFlow';
 import HeaderCitySwitch from '@/redesign/components/HeaderCitySwitch';
@@ -51,9 +53,10 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
   const [leadOpen, setLeadOpen] = useState(false);
 
   // Ссылки на каналы заполняет заказчик в админке; пустые — иконку не рисуем.
-  const telegramUrl = settingOptional(siteSettings, 'telegram_url');
-  const youtubeUrl = settingOptional(siteSettings, 'youtube_url');
-  const maxUrl = settingOptional(siteSettings, 'max_url');
+  // Пока настройки не загрузились (первый кадр, SSR-оболочка) — адреса заказчика по умолчанию.
+  const telegramUrl = socialUrl(siteSettings, 'telegram_url');
+  const youtubeUrl = socialUrl(siteSettings, 'youtube_url');
+  const maxUrl = socialUrl(siteSettings, 'max_url');
   const phoneMain = settingOptional(siteSettings, 'phone_main');
 
   // Навигация по ссылке из выехавшей панели не должна оставлять её открытой
@@ -77,17 +80,20 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
    * ВК, Дзен и Rutube — в подвале). Рисуем только те, у которых в настройках заполнен адрес.
    * Иконка, ведущая в никуда, хуже отсутствующей.
    */
-  const SOCIALS: { url?: string; label: string; icon: typeof Send }[] = [
-    { url: telegramUrl, label: 'Telegram', icon: Send },
-    { url: maxUrl, label: 'MAX', icon: MessageCircle },
-    { url: youtubeUrl, label: 'YouTube', icon: Youtube },
+  const SOCIALS: { url?: string; label: string; icon: typeof Send | typeof MaxIcon; mobile: boolean }[] = [
+    { url: telegramUrl, label: 'Telegram', icon: Send, mobile: true },
+    // MAX — надписью, а не «облачком»: облачко в шапке не узнавали как MAX (правка 09.12, день 2)
+    { url: maxUrl, label: 'MAX', icon: MaxIcon, mobile: true },
+    { url: youtubeUrl, label: 'YouTube', icon: Youtube, mobile: false },
   ];
 
   const filledSocials = SOCIALS.filter((s) => s.url);
 
-  const socials = (
-    <>
-      {filledSocials.map(({ url, label, icon: Icon }) => (
+  /** Значки каналов в строке шапки; на телефоне — только мессенджеры (YouTube — в меню и подвале) */
+  const socialIcons = (variant: 'desktop' | 'mobile') =>
+    filledSocials
+      .filter((s) => variant === 'desktop' || s.mobile)
+      .map(({ url, label, icon: Icon }) => (
         <a
           key={label}
           href={url}
@@ -95,13 +101,16 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
           rel="noopener noreferrer"
           aria-label={label}
           title={label}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary"
+          className={cn(
+            'flex items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary',
+            variant === 'desktop' ? 'h-9 w-9' : 'press h-10 w-10',
+            // На самых узких телефонах (< 375 px) в строке остаётся только MAX — Telegram в меню
+            variant === 'mobile' && label === 'Telegram' && 'max-[374px]:hidden',
+          )}
         >
-          <Icon className="h-[18px] w-[18px]" />
+          <Icon className={label === 'MAX' ? 'h-7 w-7' : 'h-[18px] w-[18px]'} />
         </a>
-      ))}
-    </>
-  );
+      ));
 
   return (
     <>
@@ -114,7 +123,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
               alt={shortName}
               width={194}
               height={48}
-              className="h-10 w-auto xl:h-12"
+              className="h-10 w-auto max-[359px]:h-8 xl:h-12"
               decoding="async"
             />
           </Link>
@@ -144,9 +153,10 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
           <div className="ml-auto flex items-center gap-1 lg:gap-2">
             {phoneMain ? (
               <>
+                {/* Номер текстом — с 1360 px; уже на его месте значок, чтобы в строку влезли каналы связи */}
                 <a
                   href={telHref(phoneMain)}
-                  className="hidden items-center gap-2 whitespace-nowrap px-2 text-[15px] font-semibold text-foreground transition-colors hover:text-primary xl:inline-flex"
+                  className="hidden items-center gap-2 whitespace-nowrap px-2 text-[15px] font-semibold text-foreground transition-colors hover:text-primary min-[1360px]:inline-flex"
                 >
                   <Phone className="h-4 w-4 shrink-0" aria-hidden />
                   {phoneMain}
@@ -154,7 +164,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
                 <a
                   href={telHref(phoneMain)}
                   aria-label={`Позвонить ${phoneMain}`}
-                  className="press flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary xl:hidden"
+                  className="press flex h-10 w-10 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted hover:text-primary lg:h-11 lg:w-11 min-[1360px]:hidden"
                 >
                   <Phone className="h-[18px] w-[18px]" />
                 </a>
@@ -164,8 +174,13 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
             {/* На телефоне «Избранное» есть в нижнем меню — в шапке второй раз не нужно */}
             <FavoritesHeaderLink className={mobileTabBar ? 'hidden lg:flex' : 'flex'} />
 
-            {/* Соцсети помещаются рядом с меню, городом, телефоном и кнопкой только с 1536 px; ниже они в подвале и мобильном меню */}
-            <div className="hidden items-center gap-1 2xl:flex">{socials}</div>
+            {/*
+              Каналы связи (правка 09.12, день 2: заказчик не видел MAX — раньше значки были только с 1536 px).
+              Десктоп — с 1280 px все три; 1024–1279 px строка занята меню, там каналы в подвале.
+              Телефон и планшет — MAX и Telegram рядом с телефоном, YouTube — в меню (бургер) и подвале.
+            */}
+            <div className="hidden items-center xl:flex">{socialIcons('desktop')}</div>
+            <div className="flex items-center lg:hidden">{socialIcons('mobile')}</div>
 
             <button
               type="button"
@@ -182,7 +197,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
               aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="-mr-1.5 flex h-11 w-11 items-center justify-center rounded-xl transition-colors hover:bg-muted lg:hidden"
+              className="-mr-1.5 flex h-10 w-10 items-center justify-center rounded-xl transition-colors hover:bg-muted lg:hidden"
             >
               {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -198,8 +213,12 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
             className="absolute inset-0 bg-foreground/30 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
             onClick={() => setMenuOpen(false)}
           />
+          {/* Нижнее меню (z-50) перекрывает низ панели — запас под него, иначе последний канал (YouTube) не докрутить */}
           <nav
-            className="absolute inset-x-0 top-0 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-border bg-background px-4 pb-6 pt-3 shadow-lg animate-in fade-in-0 slide-in-from-top-2 duration-200 motion-reduce:animate-none"
+            className={cn(
+              'absolute inset-x-0 top-0 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-border bg-background px-4 pb-6 pt-3 shadow-lg animate-in fade-in-0 slide-in-from-top-2 duration-200 motion-reduce:animate-none',
+              mobileTabBar && 'pb-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom)+1.5rem)]',
+            )}
             aria-label="Мобильное меню"
           >
             <HeaderCitySwitch variant="mobile" />
@@ -254,7 +273,7 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
                       className="flex min-h-[48px] items-center gap-3 rounded-xl px-2 text-[15px] font-medium text-foreground transition-colors hover:bg-muted"
                     >
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
-                        <Icon className="h-[18px] w-[18px]" />
+                        <Icon className={label === 'MAX' ? 'h-6 w-6' : 'h-[18px] w-[18px]'} />
                       </span>
                       {label}
                     </a>

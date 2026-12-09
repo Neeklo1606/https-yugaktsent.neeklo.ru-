@@ -29,8 +29,25 @@ function isExternal(href: string): boolean {
  * Слайды заводятся в админке («Главная: баннеры»), текст лежит на тёмном
  * градиенте слева — читаемость не зависит от того, какое фото загрузили.
  */
-/** Главный посыл компании на первом экране — формулировка заказчика (09.12) */
-const HERO_HEADLINE = 'Все новостройки Юга от застройщиков без комиссий и переплат';
+/**
+ * Главный посыл компании на первом экране — формулировка заказчика (09.12).
+ * Две строки: крупно главное, ниже со строчной — приглушённый подзаголовок (правка 09.12, день 2).
+ * Пробел между частями оставлен в тексте, чтобы поисковики и скринридеры читали фразу целиком.
+ */
+const HERO_HEADLINE_MAIN = 'Все новостройки Юга от застройщиков';
+const HERO_HEADLINE_SUB = 'без комиссий и переплат';
+
+/**
+ * Подзаголовок: белый 80 % на тёмном скриме баннера (контраст ≥ 4.5:1 к скриму);
+ * мягкая тень держит читаемость и на светлых участках фото.
+ */
+const HeroHeadline = ({ className, subClassName }: { className: string; subClassName: string }) => (
+  // Без cn: tailwind-merge принимает text-display за цвет и выкидывает его рядом с text-white
+  <p className={`${className} [text-shadow:0_1px_3px_rgb(0_0_0/0.35)]`}>
+    <span className="block">{HERO_HEADLINE_MAIN}</span>{' '}
+    <span className={cn('block font-medium text-white/80', subClassName)}>{HERO_HEADLINE_SUB}</span>
+  </p>
+);
 
 const HeroBanner = ({ search }: { search?: ReactNode }) => {
   const { data: settings, isLoading: settingsLoading } = useSiteSettings();
@@ -139,7 +156,10 @@ const HeroBanner = ({ search }: { search?: ReactNode }) => {
     <div key="hero-search" className="pointer-events-none absolute inset-0 z-30 hidden lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-8">
       <div className="pointer-events-auto flex w-full flex-col items-center gap-5 text-center">
         <div>
-          <p className="text-display mx-auto max-w-[1040px] text-white">{HERO_HEADLINE}</p>
+          <HeroHeadline
+            className="text-display mx-auto max-w-[1040px] text-white"
+            subClassName="mt-1 text-[2.625rem] leading-[1.1] tracking-[-0.02em]"
+          />
           <p className="mt-2 text-lg text-white/85 tabular-nums">{heroSubline}</p>
         </div>
         {search}
@@ -242,10 +262,13 @@ const HeroBanner = ({ search }: { search?: ReactNode }) => {
       <div className={cn('absolute inset-0 bg-gradient-to-t from-graphite/90 via-graphite/45 to-graphite/5', search ? 'lg:bg-none lg:bg-graphite/55' : 'lg:bg-gradient-to-r lg:from-graphite/80 lg:via-graphite/40 lg:to-transparent')} aria-hidden />
 
       {/* Телефон и планшет: главный посыл компании — сверху баннера, над слайдом ЖК (правка заказчика 09.12) */}
-      <div className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-graphite/70 to-transparent pb-8 pt-3 sm:pt-5', search && 'lg:hidden')}>
+      <div className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-graphite/85 via-graphite/55 to-transparent pb-10 pt-3 sm:pt-5', search && 'lg:hidden')}>
         <div className="container-page">
           {/* Справа — место под счётчик слайдов «1 / 5» */}
-          <p className="pr-16 text-[17px] font-semibold leading-tight text-white sm:pr-0 sm:text-2xl">{HERO_HEADLINE}</p>
+          <HeroHeadline
+            className="pr-16 text-[17px] font-semibold leading-tight text-white sm:pr-0 sm:text-2xl"
+            subClassName="mt-0.5 text-[15px] sm:text-xl"
+          />
         </div>
       </div>
 
