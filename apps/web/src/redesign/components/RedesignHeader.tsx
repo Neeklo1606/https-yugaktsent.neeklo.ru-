@@ -106,6 +106,8 @@ const RedesignHeader = ({ mobileTabBar = true }: HeaderProps) => {
             variant === 'desktop' ? 'h-9 w-9' : 'press h-10 w-10',
             // На самых узких телефонах (< 375 px) в строке остаётся только MAX — Telegram в меню
             variant === 'mobile' && label === 'Telegram' && 'max-[374px]:hidden',
+            // Без нижнего меню (страницы ЖК, квартиры) в шапке ещё «Избранное» — до 430 px Telegram уходит в меню
+            variant === 'mobile' && label === 'Telegram' && !mobileTabBar && 'max-[429px]:hidden',
           )}
         >
           <Icon className={label === 'MAX' ? 'h-7 w-7' : 'h-[18px] w-[18px]'} />
