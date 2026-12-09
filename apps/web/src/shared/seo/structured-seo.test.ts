@@ -63,4 +63,22 @@ describe('structured-seo', () => {
     expect(graph[0].telephone).toBe('8 (800) 234-57-15');
     expect((graph[1].potentialAction as { target: string }).target).toContain('/catalog?search=');
   });
+
+  it('home JSON-LD: одно имя организации, ИНН, почта, каналы', () => {
+    const j = homeJsonLd({
+      ...base,
+      legalName: 'Южный Акцент',
+      taxID: '860322641351',
+      email: 'ug.akcent@gmail.com',
+      sameAs: ['https://t.me/ug_akcent'],
+    });
+    const org = (j['@graph'] as Record<string, unknown>[])[0];
+    expect(org).toMatchObject({
+      name: 'Южный Акцент',
+      alternateName: 'ЮгАкцент',
+      taxID: '860322641351',
+      email: 'ug.akcent@gmail.com',
+      sameAs: ['https://t.me/ug_akcent'],
+    });
+  });
 });

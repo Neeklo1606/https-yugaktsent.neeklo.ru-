@@ -75,7 +75,9 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
     const siteName = shortName;
     const title = withoutLegacyBrand(input.title, siteName);
     const description = withoutLegacyBrand(input.description, siteName);
-    const fullTitle = `${title} | ${siteName}`;
+    // Бренд в хвосте — только если заголовок укладывается в 65 знаков (длинные поисковики обрезают)
+    const withBrand = `${title} | ${siteName}`;
+    const fullTitle = withBrand.length <= 65 ? withBrand : title;
     const canonical = `${SITE_URL}${input.pathname}`;
     const image = input.imageUrl?.trim() || `${SITE_URL}/og-default.jpg`;
 

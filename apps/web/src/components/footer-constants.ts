@@ -21,5 +21,5 @@ export const FOOTER_LEGAL_LINKS = [
   { label: 'Политика обработки персональных данных', to: '/privacy' },
   { label: 'Согласие на обработку данных', to: '/personal-data-consent' },
   { label: 'Пользовательское соглашение', to: '/terms' },
-  { label: 'Cookie', to: '/cookies' },
+  { label: 'Файлы cookie', to: '/cookies' },
 ] as const;

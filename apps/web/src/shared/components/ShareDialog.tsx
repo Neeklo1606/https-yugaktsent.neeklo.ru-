@@ -4,13 +4,15 @@ import { copyShareLink } from '@/lib/share-page';
 
 type Props = { open: boolean; onOpenChange: (v: boolean) => void; title: string; url: string };
 
-/** «Поделиться» на компьютере: мессенджеры и копирование ссылки (как у Аякса). */
+/**
+ * «Поделиться» на компьютере: мессенджеры и копирование ссылки (как у Аякса).
+ * WhatsApp убран по аудиту 10.12 (заменить на MAX); кнопку MAX добавить, когда подтвердим формат ссылки «поделиться».
+ */
 export default function ShareDialog({ open, onOpenChange, title, url }: Props) {
   const u = encodeURIComponent(url);
   const t = encodeURIComponent(title);
   const links = [
     { label: 'Telegram', href: `https://t.me/share/url?url=${u}&text=${t}`, icon: Send },
-    { label: 'WhatsApp', href: `https://wa.me/?text=${encodeURIComponent(`${title} ${url}`)}`, icon: Link2 },
     { label: 'ВКонтакте', href: `https://vk.com/share.php?url=${u}&title=${t}`, icon: Link2 },
   ];
   return (

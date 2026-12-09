@@ -235,9 +235,13 @@ export type OrgSeoInput = {
   address?: string | null;
   city?: string | null;
   areaServed?: string[];
+  email?: string | null;
+  taxID?: string | null;
+  /** Каналы компании (MAX, Telegram, YouTube, ВК, Дзен) */
+  sameAs?: string[];
 };
 
-/** Главная: агентство + сайт с поиском */
+/** Главная: агентство + сайт с поиском. name — полное имя организации, brand — alternateName */
 export function homeJsonLd(o: OrgSeoInput): Record<string, unknown> {
   const base = trimSlash(o.siteUrl);
   return {
@@ -246,8 +250,11 @@ export function homeJsonLd(o: OrgSeoInput): Record<string, unknown> {
       {
         '@type': 'RealEstateAgent',
         '@id': `${base}/#org`,
-        name: o.brand,
-        ...(o.legalName ? { alternateName: o.legalName } : {}),
+        name: o.legalName || o.brand,
+        ...(o.legalName && o.legalName !== o.brand ? { alternateName: o.brand } : {}),
+        ...(o.taxID ? { taxID: o.taxID } : {}),
+        ...(o.email ? { email: o.email } : {}),
+        ...(o.sameAs?.length ? { sameAs: o.sameAs } : {}),
         url: `${base}/`,
         logo: o.logo || `${base}/og-default.jpg`,
         image: o.logo || `${base}/og-default.jpg`,
