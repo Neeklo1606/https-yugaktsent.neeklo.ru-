@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   ChevronLeft,
   ChevronRight,
+  Copy,
   EyeOff,
   ExternalLink,
   ImagePlus,
@@ -13,15 +14,27 @@ import {
   Plus,
   Search,
   Send,
+  Share2,
   Trash2,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from '@/lib/api';
 import { toast } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
 import MediaPickerDialog from '@/admin/components/MediaPickerDialog';
 import { adminErrorText } from '@/admin/lib/admin-error';
 import { newsHtmlToPlain, newsStatusView, plainToNewsHtml, seoLengthHint } from '@/admin/lib/news-form';
+import {
+  channelChip,
+  copyToClipboard,
+  crosspostResultText,
+  dzenText,
+  type CrosspostChannel,
+  type CrosspostResult,
+  type CrosspostStatus,
+  type CrosspostSummary,
+} from '@/admin/lib/news-crosspost';
 
 type NewsRow = {
   id: number;
@@ -40,6 +53,8 @@ type NewsRow = {
   regionId?: number | null;
   publishedAt: string | null;
   createdAt: string;
+  /** Куда и когда новость отправлялась (Telegram, MAX). */
+  crosspost?: CrosspostSummary;
 };
 
 type Paginated = { data: NewsRow[]; meta: { page: number; per_page: number; total: number; total_pages: number } };
@@ -51,6 +66,12 @@ const TONE: Record<string, string> = {
   draft: 'bg-zinc-100 text-zinc-700',
   error: 'bg-red-100 text-red-800',
 };
+
+const CHIP_TONE = {
+  ok: 'bg-sky-100 text-sky-800',
+  error: 'bg-red-100 text-red-800',
+  none: 'bg-zinc-100 text-zinc-600',
+} as const;
 
 /**
  * Новости — основной сценарий для агентства: написать, приложить фото, заполнить SEO,
@@ -78,14 +99,46 @@ export default function NewsManager() {
     void qc.invalidateQueries({ queryKey: ['admin', 'news'] });
     void qc.invalidateQueries({ queryKey: ['news'] });
   };
+  // Отправка в каналы идёт на сервере после публикации — через несколько секунд обновляем отметки
+  const refreshCrosspostSoon = () => window.setTimeout(() => void qc.invalidateQueries({ queryKey: ['admin', 'news', 'manager'] }), 5000);
+
+  const { data: cpStatus } = useQuery({
+    queryKey: ['admin', 'news', 'crosspost-status'],
+    queryFn: () => apiGet<CrosspostStatus>('/admin/news/crosspost/status'),
+    staleTime: 60_000,
+  });
+  const enabledChannels = (['telegram', 'max'] as CrosspostChannel[]).filter((ch) => cpStatus?.[ch]?.enabled);
+
+  const sendToChannels = useMutation({
+    mutationFn: ({ row, force }: { row: NewsRow; force: boolean }) =>
+      apiPost<Partial<Record<CrosspostChannel, CrosspostResult>>>(`/admin/news/${row.id}/crosspost`, { force }),
+    onSuccess: (res) => {
+      const r = crosspostResultText(res);
+      if (r.ok) toast.success('Отправка в каналы', { description: r.text });
+      else toast.error('Отправка в каналы', { description: r.text });
+      invalidate();
+    },
+    onError: (e) => toast.error('Не получилось отправить', { description: adminErrorText(e) }),
+  });
+
+  const copyDzen = async (row: NewsRow) => {
+    const ok = await copyToClipboard(dzenText(row, window.location.origin));
+    if (ok) toast.success('Текст для Дзена скопирован', { description: 'Вставьте его в новую статью в Дзен-студии и добавьте обложку.' });
+    else toast.error('Не удалось скопировать', { description: 'Браузер не дал доступ к буферу обмена.' });
+  };
 
   const togglePublish = useMutation({
     mutationFn: (row: NewsRow) => apiPatch<NewsRow>(`/admin/news/${row.id}`, { isPublished: !row.isPublished }),
     onSuccess: (_res, row) => {
       toast.success(row.isPublished ? 'Новость снята с сайта' : 'Новость опубликована', {
-        description: row.isPublished ? 'Она осталась в админке как черновик.' : 'Она уже видна в разделе «Новости».',
+        description: row.isPublished
+          ? 'Она осталась в админке как черновик.'
+          : enabledChannels.length
+            ? `Она уже видна в разделе «Новости» и уходит в ${enabledChannels.map((c) => (c === 'max' ? 'MAX' : 'Telegram')).join(' и ')}.`
+            : 'Она уже видна в разделе «Новости».',
       });
       invalidate();
+      if (!row.isPublished) refreshCrosspostSoon();
     },
     onError: (e) => toast.error('Не получилось', { description: adminErrorText(e) }),
   });
@@ -120,6 +173,18 @@ export default function NewsManager() {
         </button>
       </div>
 
+      {cpStatus ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">Опубликованные новости уходят в каналы:</span>
+          <span>Telegram — {cpStatus.telegram.enabled ? 'включено' : 'выключено'}</span>
+          <span>MAX — {cpStatus.max.enabled ? 'включено' : 'выключено'}</span>
+          <span>Дзен — вручную или по RSS</span>
+          <Link to="/admin/integrations" className="ml-auto font-medium text-primary hover:underline">
+            Настроить →
+          </Link>
+        </p>
+      ) : null}
+
       {editing ? (
         <NewsEditor
           key={editing === 'new' ? 'new' : editing.id}
@@ -129,6 +194,7 @@ export default function NewsManager() {
             invalidate();
             setEditing(null);
           }}
+          onPublished={refreshCrosspostSoon}
         />
       ) : null}
 
@@ -184,6 +250,32 @@ export default function NewsManager() {
                       {row.source ? <span>· {row.source}</span> : null}
                       {!row.seoDescription ? <span className="text-amber-700">· нет SEO-описания</span> : null}
                     </p>
+                    {row.isPublished
+                      ? (() => {
+                          const shown = (['telegram', 'max'] as CrosspostChannel[]).filter((ch) => enabledChannels.includes(ch) || row.crosspost?.[ch]);
+                          if (!shown.length) return null;
+                          return (
+                            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                              {shown.map((ch) => {
+                                const chip = channelChip(ch, row.crosspost?.[ch]);
+                                return (
+                                  <span key={ch} title={chip.title || undefined} className={cn('rounded-full px-2 py-0.5 font-medium', CHIP_TONE[chip.tone])}>
+                                    {chip.text}
+                                  </span>
+                                );
+                              })}
+                              {shown.map((ch) => {
+                                const st = row.crosspost?.[ch];
+                                return st && !st.ok && st.error ? (
+                                  <span key={`${ch}-err`} className="text-red-700">
+                                    {st.error}
+                                  </span>
+                                ) : null;
+                              })}
+                            </p>
+                          );
+                        })()
+                      : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-1">
                     <button type="button" onClick={() => setEditing(row)} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs hover:bg-muted">
@@ -198,6 +290,36 @@ export default function NewsManager() {
                       {row.isPublished ? <EyeOff className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
                       {row.isPublished ? 'Снять с сайта' : 'Опубликовать'}
                     </button>
+                    {row.isPublished && enabledChannels.length ? (
+                      (() => {
+                        const allSent = enabledChannels.every((ch) => row.crosspost?.[ch]?.sentAt);
+                        return (
+                          <button
+                            type="button"
+                            disabled={sendToChannels.isPending}
+                            title={allSent ? 'Новость уже есть в каналах — отправить ещё раз' : 'Отправить в Telegram/MAX'}
+                            onClick={() => {
+                              if (allSent && !window.confirm('Новость уже отправлена в каналы. Отправить ещё раз? В канале появится второй пост.')) return;
+                              sendToChannels.mutate({ row, force: allSent });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                          >
+                            <Share2 className="h-3.5 w-3.5" /> {allSent ? 'Отправить ещё раз' : 'Отправить в каналы'}
+                          </button>
+                        );
+                      })()
+                    ) : null}
+                    {row.isPublished ? (
+                      <button
+                        type="button"
+                        aria-label="Скопировать текст для Дзена"
+                        title="Скопировать текст для Дзена"
+                        onClick={() => void copyDzen(row)}
+                        className="grid h-8 w-8 place-items-center rounded-lg border hover:bg-muted"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                     {row.isPublished ? (
                       <a
                         href={`/news/${row.slug}`}
@@ -248,7 +370,7 @@ export default function NewsManager() {
   );
 }
 
-function NewsEditor({ row, onClose, onSaved }: { row: NewsRow | null; onClose: () => void; onSaved: () => void }) {
+function NewsEditor({ row, onClose, onSaved, onPublished }: { row: NewsRow | null; onClose: () => void; onSaved: () => void; onPublished?: () => void }) {
   const isNew = !row;
   const initialText = newsHtmlToPlain(row?.body ?? row?.rewrittenText ?? '');
   const initialPhotos: Photo[] = row?.mediaFiles?.length
@@ -322,6 +444,7 @@ function NewsEditor({ row, onClose, onSaved }: { row: NewsRow | null; onClose: (
       return apiPatch<NewsRow>(`/admin/news/${row.id}`, patch);
     },
     onSuccess: (saved) => {
+      if (saved.isPublished && !row?.isPublished) onPublished?.();
       toast.success(saved.isPublished ? 'Новость сохранена и опубликована' : 'Черновик сохранён', {
         description: saved.isPublished ? `Адрес: /news/${saved.slug}` : 'На сайте его не видно, пока не опубликуете.',
       });

@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { NewsWorkflowStatus } from '@prisma/client';
 import { Public, Roles } from '../../auth/decorators';
@@ -6,11 +7,16 @@ import { NewsService } from './news.service';
 import { NewsPipelineService } from './news-pipeline.service';
 import { TelegramNewsQrAuthService } from './telegram-news-qr.service';
 import { toPublicNews } from './news-public.util';
+import { NewsCrosspostService } from './news-crosspost.service';
+import { CROSSPOST_CHANNELS, type CrosspostChannel } from './news-crosspost.util';
 
 @ApiTags('News')
 @Controller('news')
 export class NewsController {
-  constructor(private readonly service: NewsService) {}
+  constructor(
+    private readonly service: NewsService,
+    private readonly crosspost: NewsCrosspostService,
+  ) {}
 
   @Public()
   @Get()
@@ -25,6 +31,17 @@ export class NewsController {
   ) {
     const res = await this.service.findAll(page, perPage, true, regionId);
     return { ...res, data: res.data.map((row) => toPublicNews(row)) };
+  }
+
+  /** RSS 2.0 для Дзена и агрегаторов. Объявлен до :slug, иначе «rss.xml» примут за адрес новости. */
+  @Public()
+  @Get('rss.xml')
+  @ApiOperation({ summary: 'RSS-лента опубликованных новостей (последние 30)' })
+  async rss(@Res() res: Response) {
+    const xml = await this.crosspost.rssXml();
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    res.send(xml);
   }
 
   @Public()
@@ -42,7 +59,42 @@ export class NewsAdminController {
     private readonly service: NewsService,
     private readonly pipeline: NewsPipelineService,
     private readonly telegramQr: TelegramNewsQrAuthService,
+    private readonly crosspost: NewsCrosspostService,
   ) {}
+
+  /* ─── Кросспостинг: Telegram, MAX, Дзен (RSS). Секреты наружу не отдаются. ─── */
+
+  @Get('crosspost/status')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: какие каналы подключены (только «задано / не задано»)' })
+  crosspostStatus() {
+    return this.crosspost.status();
+  }
+
+  @Post('crosspost/check-telegram')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: проверить бота и канал Telegram без публикации' })
+  crosspostCheckTelegram() {
+    return this.crosspost.checkTelegram();
+  }
+
+  @Get(':id/crosspost')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: журнал отправок новости в каналы' })
+  crosspostJournal(@Param('id', ParseIntPipe) id: number) {
+    return this.crosspost.journal(id);
+  }
+
+  @Post(':id/crosspost')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: отправить опубликованную новость в каналы (force — ещё раз)' })
+  crosspostSend(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body?: { force?: boolean; channels?: string[] | null },
+  ) {
+    const channels = (body?.channels ?? []).filter((c): c is CrosspostChannel => CROSSPOST_CHANNELS.includes(c as CrosspostChannel));
+    return this.crosspost.crosspost(id, { force: body?.force === true, channels });
+  }
 
   @Post('import')
   @Roles('editor')
@@ -248,7 +300,7 @@ export class NewsAdminController {
   @ApiQuery({ name: 'status', required: false, description: 'Workflow status filter' })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'telegram_channel_id', required: false })
-  findAll(
+  async findAll(
     @Query('page') page?: number,
     @Query('per_page') perPage?: number,
     @Query('region_id') regionId?: number,
@@ -256,11 +308,12 @@ export class NewsAdminController {
     @Query('search') search?: string,
     @Query('telegram_channel_id') telegramChannelId?: number,
   ) {
-    return this.service.findAll(page, perPage, false, regionId, {
+    const res = await this.service.findAll(page, perPage, false, regionId, {
       workflowStatus: status ?? null,
       search: search ?? null,
       telegramChannelId: telegramChannelId ?? null,
     });
+    return { ...res, data: await this.crosspost.attachStatus(res.data) };
   }
 
   @Get(':id')

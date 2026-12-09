@@ -8,6 +8,7 @@ import { TelegramNewsQrAuthService } from './telegram-news-qr.service';
 import { NewsPipelineService } from './news-pipeline.service';
 import { NewsPipelineProcessor } from './news-pipeline.processor';
 import { NEWS_PIPELINE_QUEUE } from './news-pipeline.constants';
+import { NewsCrosspostService } from './news-crosspost.service';
 
 @Module({
   imports: [
@@ -21,7 +22,8 @@ import { NEWS_PIPELINE_QUEUE } from './news-pipeline.constants';
     TelegramNewsQrAuthService,
     NewsPipelineService,
     NewsPipelineProcessor,
+    NewsCrosspostService,
   ],
-  exports: [NewsService, NewsPipelineService],
+  exports: [NewsService, NewsPipelineService, NewsCrosspostService],
 })
 export class NewsModule {}

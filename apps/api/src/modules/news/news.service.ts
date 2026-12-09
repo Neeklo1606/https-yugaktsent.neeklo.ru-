@@ -23,6 +23,7 @@ import {
 } from './telegram-media-downloader';
 import { createTelegramClientOptions } from './telegram-client-options';
 import { normalizeNewsSlug, uniqueNewsSlug } from './news-slug.util';
+import { NewsCrosspostService } from './news-crosspost.service';
 
 const RSS_SETTING_KEY = 'home_news_rss_url';
 const DEFAULT_TELEGRAM_LIMIT_PER_CHANNEL = 20;
@@ -38,6 +39,7 @@ export class NewsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly crosspost: NewsCrosspostService,
   ) {
     this.mediaRoot = resolveMediaRoot(this.config.get<string>('MEDIA_ROOT'));
   }
@@ -201,6 +203,8 @@ export class NewsService implements OnModuleInit {
     if (mediaFileIds.length > 0) {
       await this.linkNewsMedia(created.id, mediaFileIds);
     }
+    // Опубликовали сразу — отправляем в Telegram/MAX (если подключены); ошибки не мешают сохранению
+    if (created.isPublished) this.crosspost.dispatchAuto(created.id);
     const row = await this.prisma.news.findUnique({ where: { id: created.id } });
     const [mapped] = await this.attachMediaToNewsRows(row ? [row] : []);
     return mapped ?? created;
@@ -282,6 +286,8 @@ export class NewsService implements OnModuleInit {
         await this.prisma.news.update({ where: { id }, data: { imageUrl: dto.imageUrl || null } });
       }
     }
+    // Черновик стал опубликованным — отправляем в каналы (повторно в тот же канал не уйдёт)
+    if (dto.isPublished === true && !existing.isPublished) this.crosspost.dispatchAuto(id);
     const row = await this.prisma.news.findUnique({ where: { id: updated.id } });
     const [mapped] = await this.attachMediaToNewsRows(row ? [row] : []);
     return mapped ?? updated;
