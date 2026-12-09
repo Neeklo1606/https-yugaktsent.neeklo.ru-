@@ -8,7 +8,7 @@ import FooterSection from '@/components/FooterSection';
 import ContactsSection from '@/components/ContactsSection';
 import { apiGetOrNull } from '@/lib/api';
 import complex1 from '@/assets/complex-1.jpg';
-import { useEntitySeoMeta } from '@/shared/hooks/useEntitySeoMeta';
+import { useEntitySeoMeta, useNoIndex } from '@/shared/hooks/useEntitySeoMeta';
 
 interface NewsArticle {
   id: number;
@@ -64,6 +64,8 @@ const NewsDetail = () => {
     };
   }, [article]);
   useEntitySeoMeta(seo);
+  // «Статья не найдена» отвечает 200 — noindex, чтобы не попала в индекс по адресу новости
+  useNoIndex(!isLoading && !article);
 
   if (isLoading) {
     return (

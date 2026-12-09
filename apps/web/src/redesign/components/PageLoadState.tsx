@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { useNoIndex } from '@/shared/hooks/useEntitySeoMeta';
 
 /**
  * Каркас первого экрана страницы объекта (галерея + карточка) — пока грузятся данные.
@@ -34,6 +35,8 @@ export function ObjectPageSkeleton({ label }: { label: string }) {
 
 /** Объекта нет (404): заголовок страницы для скринридеров и поиска + путь дальше. */
 export function PageNotFound({ title, text }: { title: string; text?: string }) {
+  // Страница отвечает 200 — без noindex поисковик проиндексирует «не найдено» по адресу объекта
+  useNoIndex(true);
   return (
     <div className="max-w-[1400px] mx-auto px-4 py-16 text-center">
       <h1 className="text-xl font-semibold">{title}</h1>

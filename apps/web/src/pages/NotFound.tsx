@@ -2,10 +2,13 @@ import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import RedesignHeader from "@/redesign/components/RedesignHeader";
 import FooterSection from "@/components/FooterSection";
+import { useNoIndex } from "@/shared/hooks/useEntitySeoMeta";
 
 /** 404 в общем шаблоне: шапка, нижнее меню и подвал — чтобы с ошибочного адреса было куда уйти */
 const NotFound = () => {
   const location = useLocation();
+  // SPA отвечает 200 на любой адрес (мягкий 404) — прячем от поиска мета-тегом
+  useNoIndex(true);
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
