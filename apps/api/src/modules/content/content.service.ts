@@ -30,6 +30,7 @@ import {
   type LeadChannelSettings,
 } from './lead-processors';
 import { mortgageSettingError } from './mortgage-settings.util';
+import { dropSecretSettings } from './public-settings.util';
 
 type NavItemTree = NavigationItem & { children: NavItemTree[] };
 
@@ -202,7 +203,7 @@ export class ContentService implements OnModuleInit {
 
   /** Публичный API: без группы integrations (токены и т.д.). */
   async getSettingsPublic() {
-    const grouped = this.omitIntegrationsGroup(await this.loadAllSettingsGrouped());
+    const grouped = dropSecretSettings(this.omitIntegrationsGroup(await this.loadAllSettingsGrouped()));
     const flags = await this.leadProcessorFlagsSafe();
     const now = new Date(0);
     grouped[LEAD_PROCESSORS_PUBLIC_GROUP] = Object.entries(flags).map(
@@ -247,7 +248,7 @@ export class ContentService implements OnModuleInit {
   async getSettingsForAdminRole(role: string) {
     const grouped = await this.loadAllSettingsGrouped();
     if (role === 'admin') return grouped;
-    return this.omitIntegrationsGroup(grouped);
+    return dropSecretSettings(this.omitIntegrationsGroup(grouped));
   }
 
   private async ensureSeoLandingSettings() {
