@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiListingCardRow } from '@/redesign/components/ListingCard';
-import { isShowcaseApartment, pickHomeApartments } from './home-apartments';
+import { homeApartmentsPerBlock, isShowcaseApartment, pickHomeApartments } from './home-apartments';
 
 const flat = (id: number, block: string, over: Partial<NonNullable<ApiListingCardRow['apartment']>> = {}, rest: Partial<ApiListingCardRow> = {}): ApiListingCardRow => ({
   id,
@@ -14,6 +14,16 @@ const flat = (id: number, block: string, over: Partial<NonNullable<ApiListingCar
 });
 
 describe('home-apartments', () => {
+  it('запрашивает с ЖК столько лотов, сколько нужно на 8 карточек', () => {
+    expect(homeApartmentsPerBlock(6)).toBe(12);
+    expect(homeApartmentsPerBlock(4)).toBe(12);
+    expect(homeApartmentsPerBlock(3)).toBe(16);
+    expect(homeApartmentsPerBlock(2)).toBe(48);
+    expect(homeApartmentsPerBlock(1)).toBe(48);
+    // 6 ЖК × 12 = 72 лота вместо 6 × 48 = 288
+    expect(6 * homeApartmentsPerBlock(6)).toBeLessThan(6 * 48 / 3);
+  });
+
   it('отсекает кладовки, подвал, лоты без планировки и проданные', () => {
     expect(isShowcaseApartment(flat(1, 'a'))).toBe(true);
     expect(isShowcaseApartment(flat(2, 'a', { areaTotal: '13.25' }))).toBe(false);

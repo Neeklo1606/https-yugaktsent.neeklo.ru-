@@ -8,7 +8,7 @@ import SnapRail from '@/redesign/components/home/SnapRail';
 import Reveal from '@/shared/components/Reveal';
 import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
 import { useHomeBlocks } from '@/redesign/hooks/useHomeBlocks';
-import { pickHomeApartments } from '@/redesign/lib/home-apartments';
+import { homeApartmentsPerBlock, pickHomeApartments } from '@/redesign/lib/home-apartments';
 import { ROOM_INDEX, firstPositivePrice, roomIndexHref, visibleRoomIndex, type RoomIndexCell } from '@/redesign/lib/home-room-index';
 import { buildListingsSearchParams } from '@/redesign/lib/catalog-api-params';
 import { formatPriceFrom } from '@/redesign/lib/display-price';
@@ -16,7 +16,6 @@ import { pluralRu } from '@/redesign/lib/listing-format';
 import { defaultFilters, type CatalogFilters } from '@/redesign/data/types';
 
 const SHOW = 8;
-const PER_BLOCK = 48;
 
 /**
  * «Квартиры в продаже» — один блок вместо двух (раньше рядом стоял «Купить квартиру»
@@ -34,12 +33,14 @@ const HomeApartmentsSection = () => {
     [blocks.data],
   );
 
+  // Сколько лотов брать на ЖК — по числу ЖК: чем их больше, тем меньше нужно с каждого (см. homeApartmentsPerBlock)
+  const perBlock = homeApartmentsPerBlock(blockIds.length);
   const results = useQueries({
     queries: blockIds.map((id) => ({
-      queryKey: ['home', 'apartments', id],
+      queryKey: ['home', 'apartments', id, perBlock],
       staleTime: 5 * 60_000,
       queryFn: async () => {
-        const sp = new URLSearchParams({ block_id: String(id), kind: 'APARTMENT', status: 'ACTIVE', per_page: String(PER_BLOCK), sort: 'created_desc' });
+        const sp = new URLSearchParams({ block_id: String(id), kind: 'APARTMENT', status: 'ACTIVE', per_page: String(perBlock), sort: 'created_desc' });
         // Отсекаем на сервере кладовые: в фиде «Хозяина Морей» они идут студиями на −1 этаже
         sp.set('area_total_min', '18');
         sp.set('floor_min', '1');
