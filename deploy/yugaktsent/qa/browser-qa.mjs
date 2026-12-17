@@ -1,8 +1,12 @@
 /**
- * Браузерный QA-прогон ЮгАкцент (Playwright): каждая страница на 375, 768 и 1280 px.
+ * Браузерный QA-прогон ЮгАкцент (Playwright): каждая страница в Chromium и WebKit (движок Safari)
+ * на 390, 768 и 1440 px.
  *
  * Запуск (из корня репозитория):
- *   node deploy/yugaktsent/qa/browser-qa.mjs                 — публичные страницы прода
+ *   node deploy/yugaktsent/qa/browser-qa.mjs                 — публичные страницы прода (только чтение)
+ *   QA_BROWSERS=webkit … — только WebKit; QA_WIDTHS=390,1440 … — свои ширины; QA_ONLY=/complex/ … — часть адресов
+ *   QA_PLAYWRIGHT_CORE=/путь/к/playwright-core … — своя сборка Playwright (по умолчанию ищется та,
+ *     для которой скачаны браузеры: проект, затем ~/.npm/_npx/*)
  *   QA_ADMIN_BASE=http://localhost:5173 node …/browser-qa.mjs — плюс админка через dev-сервер
  *     в staging-режиме (демо-вход, на прод ничего не пишется)
  *   QA_BASE=QA_ADMIN_BASE=http://localhost:5173 + QA_ADMIN_EMAIL/QA_ADMIN_PASSWORD — всё через
@@ -13,22 +17,63 @@
  * Результат: qa-artifacts/<дата>/report.json и скриншоты (каталог в .gitignore).
  */
 import { createRequire } from "node:module";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-/** playwright стоит транзитивно (через pnpm), поэтому ищем его и в .pnpm */
-function loadPlaywright() {
+/**
+ * Playwright, для которого браузеры действительно скачаны. В проекте (через pnpm) лежит одна версия,
+ * а в ~/Library/Caches/ms-playwright — браузеры от другой: такой WebKit не запускается или виснет.
+ * Поэтому перебираем кандидатов и берём первого, у кого на месте все нужные браузеры.
+ */
+const BROWSERS = (process.env.QA_BROWSERS || "chromium,webkit").split(",").map((b) => b.trim()).filter(Boolean);
+const PW_CACHE = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), process.platform === "darwin" ? "Library/Caches/ms-playwright" : ".cache/ms-playwright");
+
+function playwrightCandidates() {
+  const out = [];
+  if (process.env.QA_PLAYWRIGHT_CORE) out.push(process.env.QA_PLAYWRIGHT_CORE);
   const require = createRequire(join(process.cwd(), "package.json"));
+  try { out.push(dirname(require.resolve("playwright-core/package.json"))); } catch { /* нет в корне */ }
+  const store = join(process.cwd(), "node_modules/.pnpm");
+  if (existsSync(store)) {
+    for (const d of readdirSync(store).filter((x) => /^playwright-core@\d/.test(x)).sort().reverse()) out.push(join(store, d, "node_modules/playwright-core"));
+  }
+  const npx = join(homedir(), ".npm/_npx");
+  if (existsSync(npx)) {
+    for (const d of readdirSync(npx)) {
+      const c = join(npx, d, "node_modules/playwright-core");
+      if (existsSync(join(c, "package.json"))) out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Все ли нужные браузеры этой версии Playwright скачаны (по browsers.json) */
+function browsersInstalled(core) {
   try {
-    return require("playwright");
+    const list = JSON.parse(readFileSync(join(core, "browsers.json"), "utf8")).browsers;
+    return BROWSERS.every((name) => {
+      if (name === "chromium" && process.env.QA_CHROME) return true; // установленный Chrome
+      const b = list.find((x) => x.name === name);
+      return b && existsSync(join(PW_CACHE, `${name}-${b.revision}`));
+    });
   } catch {
-    const store = join(process.cwd(), "node_modules/.pnpm");
-    const dir = readdirSync(store).filter((d) => /^playwright@\d/.test(d)).sort().pop();
-    if (!dir) throw new Error("playwright не найден: pnpm add -D -w playwright");
-    return require(join(store, dir, "node_modules/playwright"));
+    return false;
   }
 }
-const { chromium } = loadPlaywright();
+
+async function loadPlaywright() {
+  const found = playwrightCandidates().filter((c) => existsSync(join(c, "package.json")));
+  const core = found.find(browsersInstalled);
+  if (!core) {
+    throw new Error(`не найден Playwright со скачанными браузерами ${BROWSERS.join(", ")} — npx playwright install ${BROWSERS.join(" ")}`);
+  }
+  const version = JSON.parse(readFileSync(join(core, "package.json"), "utf8")).version;
+  console.log(`Playwright ${version}: ${core}`);
+  return import(pathToFileURL(join(core, "index.mjs")).href);
+}
+const playwright = await loadPlaywright();
 
 const BASE = (process.env.QA_BASE || "https://www.ugakcent.ru").replace(/\/$/, "");
 const ADMIN_BASE = process.env.QA_ADMIN_BASE?.replace(/\/$/, "");
@@ -41,10 +86,12 @@ const VIEWPORTS = process.env.QA_WIDTHS
       height: width < 768 ? 812 : width < 1024 ? 1024 : 900,
     }))
   : [
-      { name: "mobile", width: 375, height: 812 },
-      { name: "tablet", width: 768, height: 1024 },
-      { name: "desktop", width: 1280, height: 900 },
+      { name: "390", width: 390, height: 844 },
+      { name: "768", width: 768, height: 1024 },
+      { name: "1440", width: 1440, height: 900 },
     ];
+/** Самая длинная страница для скриншота: длинные полноразмерные снимки роняли браузер */
+const MAX_SHOT_HEIGHT = 12_000;
 const ERROR_MARKERS = ["Что-то пошло не так", "Something went wrong", "Unexpected Application Error"];
 
 async function api(path) {
@@ -109,8 +156,10 @@ async function adminTokens() {
 }
 const ADMIN_TOKENS = ADMIN_BASE ? await adminTokens() : null;
 
-async function checkPage(browser, route, vp) {
-  const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: vp.width < 768, hasTouch: vp.width < 768 });
+async function checkPage(browser, engine, route, vp) {
+  // isMobile в WebKit Playwright не поддерживается — там только размер окна и касания
+  const mobile = vp.width < 768;
+  const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, ...(engine === "chromium" ? { isMobile: mobile } : {}), hasTouch: mobile });
   if (route.admin) {
     await context.addInitScript((t) => {
       localStorage.setItem("lg_access_token", t.access);
@@ -184,9 +233,16 @@ async function checkPage(browser, route, vp) {
     };
   }, { markers: ERROR_MARKERS, mobile: vp.width < 768 }).catch((e) => ({ evalError: e.message }));
 
-  const slug = `${route.path.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "") || "home"}-${vp.name}.png`;
-  await page.screenshot({ path: join(OUT_DIR, slug), fullPage: true }).catch(() => {});
-  await context.close();
+  const slug = `${route.path.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "") || "home"}-${engine}-${vp.name}.png`;
+  // Не целиком, если страница очень длинная: полноразмерный снимок шахматки/каталога на тысячи
+  // пикселей съедал память, и браузер падал («browser has been closed») — прогон обрывался
+  const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+  await page
+    .screenshot(fullHeight > MAX_SHOT_HEIGHT
+      ? { path: join(OUT_DIR, slug), fullPage: true, clip: { x: 0, y: 0, width: vp.width, height: MAX_SHOT_HEIGHT }, timeout: 30_000 }
+      : { path: join(OUT_DIR, slug), fullPage: true, timeout: 30_000 })
+    .catch(() => {});
+  await context.close().catch(() => {});
 
   const problems = [];
   const okStatus = route.expect404 ? status === 404 || status === 200 : status > 0 && status < 400;
@@ -201,27 +257,68 @@ async function checkPage(browser, route, vp) {
   if (failed.length) warnings.push(`запросы с ошибкой: ${failed.length}`);
   if (dom.smallTargets?.length) warnings.push(`мелкие кнопки: ${dom.smallTargets.length}`);
 
-  return { route: route.path, name: route.name, viewport: vp.name, status, loadMs, title: dom.title, problems, warnings, consoleErrors, failed, smallTargets: dom.smallTargets, screenshot: slug };
+  return { route: route.path, name: route.name, engine, viewport: vp.name, status, loadMs, title: dom.title, problems, warnings, consoleErrors, failed, smallTargets: dom.smallTargets, screenshot: slug };
 }
 
-const routes = [...(await publicRoutes()), ...(ADMIN_BASE ? adminRoutes() : [])];
+// QA_ONLY=complex/na-vysokom — только страницы, в адресе которых есть эта строка
+const routes = [...(await publicRoutes()), ...(ADMIN_BASE ? adminRoutes() : [])].filter((r) => !process.env.QA_ONLY || r.path.includes(process.env.QA_ONLY));
 mkdirSync(OUT_DIR, { recursive: true });
-// QA_CHROME=chrome — установленный Google Chrome, если браузеры Playwright не скачаны
-const browser = await chromium.launch(process.env.QA_CHROME ? { channel: process.env.QA_CHROME } : {});
-const results = [];
-for (const route of routes) {
-  for (const vp of VIEWPORTS) {
-    const r = await checkPage(browser, route, vp);
-    results.push(r);
-    const mark = r.problems.length ? "FAIL" : r.warnings.length ? "WARN" : "OK  ";
-    console.log(`${mark} ${vp.name.padEnd(7)} ${route.path} ${r.loadMs}ms ${[...r.problems, ...r.warnings].join("; ")}`);
+
+async function launch(engine) {
+  // QA_CHROME=chrome — установленный Google Chrome вместо Chromium из Playwright
+  const opts = engine === "chromium" && process.env.QA_CHROME ? { channel: process.env.QA_CHROME } : {};
+  return playwright[engine].launch(opts);
+}
+
+/**
+ * Страница в отдельном контексте. Если браузер упал (раньше прогон обрывался на ЖК «На высоком
+ * берегу» с «browser has been closed» и дальше не шёл), перезапускаем его и повторяем страницу
+ * один раз; не вышло — страница идёт в отчёт с ошибкой, прогон продолжается.
+ */
+const PAGE_BUDGET_MS = 120_000;
+async function checkWithRecovery(state, engine, route, vp) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (!state.browser?.isConnected()) state.browser = await launch(engine);
+    let timer;
+    try {
+      return await Promise.race([
+        checkPage(state.browser, engine, route, vp),
+        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`страница дольше ${PAGE_BUDGET_MS / 1000} с`)), PAGE_BUDGET_MS); }),
+      ]);
+    } catch (e) {
+      const msg = String(e?.message ?? e).split("\n")[0].slice(0, 160);
+      // Зависшую страницу или упавший браузер — закрываем целиком и начинаем с чистого
+      await state.browser?.close().catch(() => {});
+      state.browser = null;
+      if (attempt === 2) {
+        return { route: route.path, name: route.name, engine, viewport: vp.name, status: 0, loadMs: 0, title: "", problems: [`прогон страницы упал: ${msg}`], warnings: [], consoleErrors: [], failed: [], smallTargets: [], screenshot: null };
+      }
+      console.log(`  повтор ${engine} ${vp.name} ${route.path}: ${msg}`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
-await browser.close();
+
+const results = [];
+for (const engine of BROWSERS) {
+  const state = { browser: null };
+  for (const route of routes) {
+    for (const vp of VIEWPORTS) {
+      const r = await checkWithRecovery(state, engine, route, vp);
+      results.push(r);
+      const mark = r.problems.length ? "FAIL" : r.warnings.length ? "WARN" : "OK  ";
+      console.log(`${mark} ${engine.padEnd(8)} ${vp.name.padEnd(5)} ${route.path} ${r.loadMs}ms ${[...r.problems, ...r.warnings].join("; ")}`);
+    }
+  }
+  await state.browser?.close().catch(() => {});
+}
 
 const summary = {
   base: BASE,
   adminBase: ADMIN_BASE ?? null,
+  browsers: BROWSERS,
+  widths: VIEWPORTS.map((v) => v.width),
   at: new Date().toISOString(),
   checks: results.length,
   ok: results.filter((r) => !r.problems.length && !r.warnings.length).length,
