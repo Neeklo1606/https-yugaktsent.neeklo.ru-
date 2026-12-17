@@ -178,6 +178,7 @@ async function checkPage(browser, engine, route, vp) {
 
   const started = Date.now();
   let status = 0;
+  let loadNotFired = false;
   try {
     // «load», а не «networkidle»: Яндекс Карта держит сеть занятой бесконечно, и страница
     // формально не «успокаивается». Тишину сети ждём отдельно и недолго.
@@ -185,7 +186,20 @@ async function checkPage(browser, engine, route, vp) {
     status = res?.status() ?? 0;
     await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
   } catch (e) {
-    consoleErrors.push(`goto: ${e.message.slice(0, 120)}`);
+    // Событие load не пришло (в WebKit это бывает, когда висит сторонний запрос — карта, метрика).
+    // Пробуем ещё раз до DOMContentLoaded: страница открылась — это предупреждение, а не «HTTP 0».
+    try {
+      const res = await page.goto(route.base + route.path, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      status = res?.status() ?? 0;
+      await page.waitForTimeout(3_000);
+      loadNotFired = true;
+    } catch {
+      // Страница не открылась вовсе. В WebKit так бывает пачками: долгоживущий браузер «залипает»
+      // на соединении и следующие страницы тоже не грузятся (curl в это время отвечает за 1–3 с).
+      // Бросаем ошибку — checkWithRecovery перезапустит браузер и повторит страницу.
+      await context.close().catch(() => {});
+      throw new Error(`страница не открылась: ${e.message.split("\n")[0].slice(0, 100)}`);
+    }
   }
   const loadMs = Date.now() - started;
   // Прокрутка — чтобы подгрузились ленивые картинки
@@ -253,6 +267,7 @@ async function checkPage(browser, engine, route, vp) {
   if (dom.metro) problems.push("слово «метро» на странице");
   if (!route.admin && !route.expect404 && dom.h1 !== 1) problems.push(`h1 на странице: ${dom.h1}`);
   const warnings = [];
+  if (loadNotFired) warnings.push("событие load не пришло за 45 с (висит какой-то запрос)");
   if (consoleErrors.length) warnings.push(`консоль: ${consoleErrors.length}`);
   if (failed.length) warnings.push(`запросы с ошибкой: ${failed.length}`);
   if (dom.smallTargets?.length) warnings.push(`мелкие кнопки: ${dom.smallTargets.length}`);
