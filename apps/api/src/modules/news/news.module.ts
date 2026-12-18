@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { BullSharedModule } from '../../bull/bull-shared.module';
 import { AiSettingsModule } from '../ai-settings/ai-settings.module';
+import { SitemapModule } from '../sitemap/sitemap.module';
 import { NewsController, NewsAdminController } from './news.controller';
 import { NewsService } from './news.service';
 import { TelegramNewsQrAuthService } from './telegram-news-qr.service';
@@ -15,6 +16,7 @@ import { NewsCrosspostService } from './news-crosspost.service';
     BullSharedModule,
     BullModule.registerQueue({ name: NEWS_PIPELINE_QUEUE }),
     AiSettingsModule,
+    SitemapModule,
   ],
   controllers: [NewsController, NewsAdminController],
   providers: [

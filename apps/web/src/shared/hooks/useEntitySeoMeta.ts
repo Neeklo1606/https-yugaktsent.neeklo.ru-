@@ -79,7 +79,7 @@ export function useEntitySeoMeta(input: EntitySeoInput | null) {
     const withBrand = `${title} | ${siteName}`;
     const fullTitle = withBrand.length <= 65 ? withBrand : title;
     const canonical = `${SITE_URL}${input.pathname}`;
-    const image = input.imageUrl?.trim() || `${SITE_URL}/og-default.jpg`;
+    const image = input.imageUrl?.trim() || `${SITE_URL}/og-yugaktsent.jpg`;
 
     const ownPath = normalizeSeoPath(input.pathname);
     entitySeoPath = ownPath;

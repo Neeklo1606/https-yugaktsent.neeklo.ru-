@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { reachGoal } from '@/shared/lib/metrika-goals';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -154,6 +155,7 @@ const LeadForm = ({
       }
       void queryClient.invalidateQueries({ queryKey: ['requests', 'me'] });
       conversionObsFormSuccess();
+      reachGoal('lead_submit', { source: source || 'lead_form', type });
       setDuplicateNote(res?.duplicateWarning?.messageRu ?? null);
       setSubmitted(true);
       onSuccess?.();

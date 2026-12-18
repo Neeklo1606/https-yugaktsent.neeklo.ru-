@@ -6,12 +6,14 @@ import {
   NotFoundException,
   OnModuleInit,
   ServiceUnavailableException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NewsWorkflowStatus, Prisma } from '@prisma/client';
 import { existsSync } from 'node:fs';
 import { resolveMediaRoot } from '../../common/media-storage.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { IndexNowService } from '../sitemap/indexnow.service';
 import { parseFeedXml, slugFromSourceUrl } from './news-rss.parser';
 import {
   detectImageExtension,
@@ -40,6 +42,7 @@ export class NewsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly crosspost: NewsCrosspostService,
+    @Optional() private readonly indexNow?: IndexNowService,
   ) {
     this.mediaRoot = resolveMediaRoot(this.config.get<string>('MEDIA_ROOT'));
   }
@@ -205,6 +208,8 @@ export class NewsService implements OnModuleInit {
     }
     // Опубликовали сразу — отправляем в Telegram/MAX (если подключены); ошибки не мешают сохранению
     if (created.isPublished) this.crosspost.dispatchAuto(created.id);
+    // IndexNow: Яндекс узнаёт о новости сразу (если включено в «Аналитике»)
+    if (created.isPublished) void this.indexNow?.submit([`/news/${encodeURIComponent(created.slug)}`, '/news'], 'news_publish');
     const row = await this.prisma.news.findUnique({ where: { id: created.id } });
     const [mapped] = await this.attachMediaToNewsRows(row ? [row] : []);
     return mapped ?? created;
@@ -288,6 +293,7 @@ export class NewsService implements OnModuleInit {
     }
     // Черновик стал опубликованным — отправляем в каналы (повторно в тот же канал не уйдёт)
     if (dto.isPublished === true && !existing.isPublished) this.crosspost.dispatchAuto(id);
+    if (updated.isPublished) void this.indexNow?.submit([`/news/${encodeURIComponent(updated.slug)}`, '/news'], 'news_update');
     const row = await this.prisma.news.findUnique({ where: { id: updated.id } });
     const [mapped] = await this.attachMediaToNewsRows(row ? [row] : []);
     return mapped ?? updated;

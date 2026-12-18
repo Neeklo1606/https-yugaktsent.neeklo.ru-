@@ -495,6 +495,22 @@ export const DEFAULT_ANALYTICS_SITE_SETTINGS: Array<{
     fieldType: SiteSettingFieldType.TEXT,
     sortOrder: 2,
   },
+  {
+    key: 'indexnow_enabled',
+    value: 'false',
+    groupName: ANALYTICS_SITE_SETTINGS_GROUP,
+    label: 'IndexNow: сообщать Яндексу и Bing об изменённых страницах после синхронизации и публикации новостей',
+    fieldType: SiteSettingFieldType.BOOLEAN,
+    sortOrder: 3,
+  },
+  {
+    key: 'indexnow_key',
+    value: '',
+    groupName: ANALYTICS_SITE_SETTINGS_GROUP,
+    label: 'IndexNow: ключ (8–128 символов: латиница, цифры, дефис). Файл ключа сайт создаёт сам при пересборке страниц',
+    fieldType: SiteSettingFieldType.TEXT,
+    sortOrder: 4,
+  },
 ];
 
 /** Реквизиты оператора ПД для политики, подвала и «Контактов» (152-ФЗ ст. 18.1, 149-ФЗ ст. 10). */

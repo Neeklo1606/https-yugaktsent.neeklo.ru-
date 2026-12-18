@@ -7,7 +7,7 @@ const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim()
 const SITE_URL =
   (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'https://www.ugakcent.ru';
-const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
+const DEFAULT_OG_IMAGE = `${SITE_URL}/og-yugaktsent.jpg`;
 
 const JSON_LD_ID = 'lg-seo-jsonld';
 /** Разметка FAQPage главной, вставляется scripts/prerender-seo.mjs */
@@ -30,7 +30,9 @@ function isEntityDetailPath(pathname: string): boolean {
   return (
     pathname.startsWith('/complex/') ||
     pathname.startsWith('/apartment/') ||
-    pathname.startsWith('/listing/')
+    pathname.startsWith('/listing/') ||
+    // Посадочные: свой граф (CollectionPage, ItemList, FAQ) из useEntitySeoMeta
+    /^\/(novostroyki|uchastki|kak-my-rabotaem)(\/|$)/.test(pathname)
   );
 }
 
