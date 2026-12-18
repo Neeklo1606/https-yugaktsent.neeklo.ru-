@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as https from 'node:https';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
@@ -12,6 +12,7 @@ import {
   type Request as DbRequest,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { telegramProxyUrl, telegramRequestOptions } from './telegram-proxy';
 import { MetricsService } from '../../monitoring/metrics.service';
 import { ContentService } from '../content/content.service';
 import { UsersService } from '../users/users.service';
@@ -27,7 +28,7 @@ function escapeHtml(s: string): string {
 }
 
 @Injectable()
-export class TelegramNotifyService implements OnModuleInit {
+export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramNotifyService.name);
   private cache: { token: string; at: number } | null = null;
   private static readonly CACHE_MS = 20_000;
@@ -47,9 +48,55 @@ export class TelegramNotifyService implements OnModuleInit {
     private readonly attention: AttentionRoutingService,
   ) {}
 
+  /** Прокси для api.telegram.org (сервер в РФ: прямой доступ к Telegram закрыт). Пример: http://host:port */
+  private readonly proxyUrl = telegramProxyUrl();
+  /** TELEGRAM_POLLING=1 — забирать сообщения боту через getUpdates (входящий вебхук до сервера не доходит). */
+  private readonly polling = ['1', 'true', 'yes'].includes(
+    (process.env.TELEGRAM_POLLING ?? '').trim().toLowerCase(),
+  );
+  private pollStopped = false;
+
   async onModuleInit() {
     await this.ensureWebhookConfigured();
     await this.ensureBotCommandsConfigured();
+    if (this.polling) void this.pollLoop();
+  }
+
+  onModuleDestroy() {
+    this.pollStopped = true;
+  }
+
+  /** Долгий опрос getUpdates: каждое обновление обрабатывается так же, как вебхук. */
+  private async pollLoop() {
+    let offset = 0;
+    let webhookDropped = false;
+    this.logger.log(`Telegram polling enabled${this.proxyUrl ? ' (via proxy)' : ''}`);
+    while (!this.pollStopped) {
+      const token = await this.getCachedBotToken();
+      if (!token) {
+        await this.sleep(30_000);
+        continue;
+      }
+      try {
+        if (!webhookDropped) {
+          await this.telegramRequest(token, 'deleteWebhook', { drop_pending_updates: false });
+          webhookDropped = true;
+        }
+        const res = await this.telegramRequest<{ ok: boolean; result?: Array<{ update_id: number }> }>(
+          token,
+          'getUpdates',
+          { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] },
+          40_000,
+        );
+        for (const upd of res?.result ?? []) {
+          offset = Math.max(offset, upd.update_id + 1);
+          await this.handleWebhookUpdate(upd);
+        }
+      } catch (e) {
+        this.logger.warn(`Telegram polling error: ${e instanceof Error ? e.message : String(e)}`);
+        await this.sleep(10_000);
+      }
+    }
   }
 
   private async getCachedBotToken(): Promise<string> {
@@ -1615,6 +1662,7 @@ export class TelegramNotifyService implements OnModuleInit {
   }
 
   private async ensureWebhookConfigured() {
+    if (this.polling) return;
     if (!this.webhookUrl) {
       this.logger.log('TELEGRAM_WEBHOOK_URL not set; webhook auto-registration skipped');
       return;
@@ -1674,15 +1722,18 @@ export class TelegramNotifyService implements OnModuleInit {
     return null;
   }
 
-  private telegramRequest<T>(
+  private async telegramRequest<T>(
     token: string,
     method: string,
     body?: Record<string, unknown>,
+    timeoutMs = 8000,
   ): Promise<T> {
+    const viaProxy = await telegramRequestOptions();
     const payload = body ? JSON.stringify(body) : undefined;
     return new Promise<T>((resolve, reject) => {
       const req = https.request(
         {
+          ...viaProxy,
           protocol: 'https:',
           hostname: 'api.telegram.org',
           path: `/bot${token}/${method}`,
@@ -1715,7 +1766,7 @@ export class TelegramNotifyService implements OnModuleInit {
         },
       );
       req.on('error', reject);
-      req.setTimeout(8000, () => req.destroy(new Error('Telegram API timeout')));
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('Telegram API timeout')));
       if (payload) req.write(payload);
       req.end();
     });

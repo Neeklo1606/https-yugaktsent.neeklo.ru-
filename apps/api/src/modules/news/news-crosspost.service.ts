@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import type { News } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { FetchLike } from '../requests/lead-channels';
+import { makeTelegramFetch } from '../requests/telegram-proxy';
 import {
   CROSSPOST_CHANNELS,
   NEWS_CROSSPOST_SETTING_KEYS,
@@ -43,7 +44,7 @@ export class NewsCrosspostService {
   private readonly logger = new Logger(NewsCrosspostService.name);
   readonly siteUrl = siteBaseUrl();
   /** Подменяется в тестах. */
-  fetchImpl: FetchLike = (url, init) => fetch(url, init);
+  fetchImpl: FetchLike = makeTelegramFetch();
   /** Защита от двойной отправки, если «Опубликовать» нажали дважды подряд. */
   private readonly inFlight = new Set<string>();
 
