@@ -70,6 +70,13 @@ import { CrmSnapshotSchedulerService } from '../crm-snapshot/crm-snapshot-schedu
     CrmSnapshotSchedulerService,
     TelegramNotifyService,
   ],
-  exports: [RequestsService, RequestEventsService, RequestSlaService, CrmAnalyticsService, ResponseVelocityService],
+  exports: [
+    RequestsService,
+    RequestEventsService,
+    RequestSlaService,
+    CrmAnalyticsService,
+    ResponseVelocityService,
+    TelegramNotifyService,
+  ],
 })
 export class RequestsModule {}
