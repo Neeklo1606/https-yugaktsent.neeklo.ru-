@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apartmentSeo, complexJsonLd, complexSeoText, homeJsonLd, roomsFromName } from './structured-seo';
 
-const base = { siteUrl: 'https://yugaktsent.neeklo.ru/', brand: 'ЮгАкцент' };
+const base = { siteUrl: 'https://yugaktsent.neeklo.ru/', brand: 'Юг Акцент' };
 const sp = (s: string) => s.replace(/ /g, ' ');
 
 describe('structured-seo', () => {
@@ -47,7 +47,7 @@ describe('structured-seo', () => {
   });
 
   it('complex text and JSON-LD', () => {
-    const t = complexSeoText({ name: 'Борский', city: 'Краснодар', priceFrom: 6_280_000, offerCount: 52, brand: 'ЮгАкцент' });
+    const t = complexSeoText({ name: 'Борский', city: 'Краснодар', priceFrom: 6_280_000, offerCount: 52, brand: 'Юг Акцент' });
     expect(t.title).toBe('ЖК «Борский» в Краснодаре — цены и планировки');
     expect(sp(t.description)).toContain('52 квартиры в продаже от 6,28 млн ₽');
     const j = complexJsonLd({ ...base, slug: 'борский', name: 'Борский', city: 'Краснодар', priceFrom: 6_280_000, priceTo: 9_000_000, offerCount: 52, lat: 0, lng: 0 });
@@ -67,18 +67,19 @@ describe('structured-seo', () => {
   it('home JSON-LD: одно имя организации, ИНН, почта, каналы', () => {
     const j = homeJsonLd({
       ...base,
-      legalName: 'Южный Акцент',
+      legalName: 'Юг Акцент',
       taxID: '860322641351',
       email: 'ug.akcent@gmail.com',
       sameAs: ['https://t.me/ug_akcent'],
     });
     const org = (j['@graph'] as Record<string, unknown>[])[0];
     expect(org).toMatchObject({
-      name: 'Южный Акцент',
-      alternateName: 'ЮгАкцент',
+      name: 'Юг Акцент',
       taxID: '860322641351',
       email: 'ug.akcent@gmail.com',
       sameAs: ['https://t.me/ug_akcent'],
     });
+    // Юрлицо и бренд пишутся одинаково — второе имя не дублируем
+    expect(org.alternateName).toBeUndefined();
   });
 });

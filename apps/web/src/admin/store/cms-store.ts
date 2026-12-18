@@ -42,7 +42,7 @@ const createDemoPage = (): Page => ({
           id: generateId(),
           type: 'hero',
           props: {
-            title: 'Добро пожаловать в ЮгАкцент',
+            title: 'Добро пожаловать в «Юг Акцент»',
             subtitle: 'Платформа для управления контентом нового поколения',
             buttonText: 'Начать',
             buttonUrl: '#',
@@ -56,7 +56,7 @@ const createDemoPage = (): Page => ({
       styles: {},
     },
   ],
-  seo: { title: 'Главная — ЮгАкцент', description: 'ЮгАкцент CMS', slug: '/' },
+  seo: { title: 'Главная — Юг Акцент', description: 'Юг Акцент CMS', slug: '/' },
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   createdBy: 'admin-1',

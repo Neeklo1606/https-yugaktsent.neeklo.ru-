@@ -1,5 +1,5 @@
 [Unit]
-Description=ЮгАкцент — API (NestJS)
+Description=Юг Акцент — API (NestJS)
 Documentation=https://www.ugakcent.ru
 After=network-online.target postgresql.service redis-server.service
 Wants=network-online.target

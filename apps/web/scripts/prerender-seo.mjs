@@ -504,7 +504,7 @@ export function apartmentShellHtml({ title, description, price, complexName, com
     '.apt-price{font-size:26px;font-weight:700;margin:0 0 12px}' +
     '.apt-desc{font-size:15px;line-height:1.5;color:#5b6670;margin:0;max-width:720px}' +
     '@media(min-width:1024px){.apt-shell{padding:24px 32px 64px}.apt-shell h1{font-size:30px}.apt-price{font-size:32px}}</style>' +
-    '<div id="ssr-shell"><div class="boot-header"><a href="/"><img src="/logo-yug-aktsent.png" alt="ЮгАкцент" width="194" height="48"></a></div>' +
+    '<div id="ssr-shell"><div class="boot-header"><a href="/"><img src="/logo-yug-aktsent.png" alt="Юг Акцент" width="194" height="48"></a></div>' +
     `<main class="apt-shell">${crumb}<h1>${escapeXml(name)}</h1><p class="apt-price">${escapeXml(priceText)}</p>` +
     `<p class="apt-desc">${escapeXml(description || '')}</p></main></div>`
   );
@@ -530,7 +530,7 @@ export function staticShellHtml({ h1, lead = '', paragraphs = [], facts = [], li
     '.st-facts,.st-links{list-style:none;padding:0;margin:12px 0}.st-facts li,.st-links li{margin:4px 0}' +
     '.st-links a{color:#245b4b}' +
     '@media(min-width:1024px){.st-shell{padding:24px 32px 64px}.st-shell h1{font-size:32px}}</style>' +
-    '<div id="ssr-shell"><div class="boot-header"><a href="/"><img src="/logo-yug-aktsent.png" alt="ЮгАкцент" width="194" height="48"></a></div>' +
+    '<div id="ssr-shell"><div class="boot-header"><a href="/"><img src="/logo-yug-aktsent.png" alt="Юг Акцент" width="194" height="48"></a></div>' +
     `<main class="st-shell"><h1>${escapeXml(h1)}</h1>` +
     (lead ? `<p class="st-lead">${escapeXml(lead)}</p>` : '') +
     paragraphs.map((t) => `<p>${escapeXml(t)}</p>`).join('') +
@@ -730,7 +730,7 @@ async function main() {
 
   // На сервере домен передаёт deploy/yugaktsent/scripts/prerender-web.sh (из api.env); запасной — основной домен
   const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://www.ugakcent.ru');
-  const siteBrand = (process.env.VITE_DEFAULT_BRAND || process.env.SITE_BRAND || 'ЮгАкцент').trim();
+  const siteBrand = (process.env.VITE_DEFAULT_BRAND || process.env.SITE_BRAND || 'Юг Акцент').trim();
   const sitemapIndexUrl = `${siteUrl}/api/v1/sitemap/sitemap-index.xml`;
   const apiBase = trimSlash(process.env.PRERENDER_API_BASE || `${siteUrl}/api/v1`);
   const maxComplex = Math.max(1, Math.min(5000, Number(process.env.PRERENDER_MAX_COMPLEX) || 500));
@@ -771,7 +771,7 @@ async function main() {
   const SERVICE_AREA_PREPOSITIONAL = 'Анапе, Новороссийске, Краснодаре и Майкопе';
   // ≤ 65 знаков: длинные заголовки поисковики обрезают (аудит 10.12, п. 22)
   const homeTitle = fitTitle(`${siteBrand} — новостройки ${SERVICE_AREA_GENITIVE}`);
-  const homeDesc = `Агентство недвижимости «Южный Акцент» в Анапе: новостройки ${SERVICE_AREA_GENITIVE} с актуальными ценами застройщиков, подбор, консультация и показ.`;
+  const homeDesc = `Агентство недвижимости «Юг Акцент» в Анапе: новостройки ${SERVICE_AREA_GENITIVE} с актуальными ценами застройщиков, подбор, консультация и показ.`;
   // Главную собираем в памяти и пишем одним атомарным rename — nginx не отдаст полуготовый файл
   let homeHtml = patchHtmlHead(baseHtml, {
     title: homeTitle,
@@ -780,7 +780,7 @@ async function main() {
   });
   const siteHost = new URL(siteUrl).host;
   // Реквизиты организации — одно имя во всей разметке (копия src/shared/seo/org.ts — менять вместе)
-  const ORG_NAME = 'Южный Акцент';
+  const ORG_NAME = 'Юг Акцент';
   const ORG_TAX_ID = '860322641351';
   const orgEmail = (typeof settings.email === 'string' && settings.email.trim()) || 'ug.akcent@gmail.com';
   // Каналы из настроек сайта; нет строки в базе — адрес заказчика по умолчанию, пустая строка — канал скрыт
@@ -848,15 +848,15 @@ async function main() {
 
   // Статические страницы: свой title/description/canonical прямо в HTML, без JS
   const STATIC_PAGES = [
-    ['about', `О компании ${siteBrand} — агентство недвижимости в Анапе`, `${siteBrand}, агентство недвижимости в Анапе: подбор новостроек ${SERVICE_AREA_GENITIVE}, проверка документов, сопровождение сделки и помощь с ипотекой.`],
+    ['about', `О компании «${siteBrand}» — агентство недвижимости в Анапе`, `${siteBrand}, агентство недвижимости в Анапе: подбор новостроек ${SERVICE_AREA_GENITIVE}, проверка документов, сопровождение сделки и помощь с ипотекой.`],
     ['mortgage', `Ипотека на новостройки юга | ${siteBrand}`, `Ипотечный калькулятор и подбор программы: семейная ипотека (от 6 до 10% — по числу детей) и базовая на новостройки ${SERVICE_AREA_GENITIVE}. Поможем с одобрением.`],
-    ['contacts', `Контакты агентства недвижимости в Анапе | ${siteBrand}`, `Офис ${siteBrand} в Анапе: адрес на карте, телефоны, мессенджеры. Консультация по подбору новостроек бесплатная.`],
+    ['contacts', `Контакты агентства недвижимости в Анапе | ${siteBrand}`, `Офис «${siteBrand}» в Анапе: адрес на карте, телефоны, мессенджеры. Консультация по подбору новостроек бесплатная.`],
     ['news', `Новости недвижимости | ${siteBrand}`, `Новости рынка недвижимости ${SERVICE_AREA_GENITIVE}, проектов и застройщиков.`],
     ['map', `Новостройки на карте | ${siteBrand}`, `Жилые комплексы ${SERVICE_AREA_GENITIVE} на карте: цены, сроки сдачи и квартиры в продаже.`],
-    ['privacy', `Политика обработки персональных данных | ${siteBrand}`, `Какие персональные данные обрабатывает сайт ${siteBrand}, зачем, сколько хранит и как отозвать согласие.`],
-    ['personal-data-consent', `Согласие на обработку персональных данных | ${siteBrand}`, `Текст согласия на обработку персональных данных при отправке заявки на сайте ${siteBrand}.`],
-    ['cookies', `Cookie и аналитика на сайте | ${siteBrand}`, `Какие записи сайт ${siteBrand} хранит в браузере и какие сторонние сервисы загружает.`],
-    ['terms', `Пользовательское соглашение | ${siteBrand}`, `Условия использования сайта ${siteBrand}: статус сведений об объектах, права и ответственность.`],
+    ['privacy', `Политика обработки персональных данных | ${siteBrand}`, `Какие персональные данные обрабатывает сайт «${siteBrand}», зачем, сколько хранит и как отозвать согласие.`],
+    ['personal-data-consent', `Согласие на обработку персональных данных | ${siteBrand}`, `Текст согласия на обработку персональных данных при отправке заявки на сайте «${siteBrand}».`],
+    ['cookies', `Cookie и аналитика на сайте | ${siteBrand}`, `Какие записи сайт «${siteBrand}» хранит в браузере и какие сторонние сервисы загружает.`],
+    ['terms', `Пользовательское соглашение | ${siteBrand}`, `Условия использования сайта «${siteBrand}»: статус сведений об объектах, права и ответственность.`],
   ];
   STATIC_PAGES.push([
     'catalog/apartments',
@@ -868,7 +868,7 @@ async function main() {
   for (const rel of ['favorites', 'login', 'admin']) {
     writeHtml(rel, baseHtml, {
       title: rel === 'favorites' ? `Избранное | ${siteBrand}` : `Вход для сотрудников | ${siteBrand}`,
-      description: `Служебная страница сайта ${siteBrand}.`,
+      description: `Служебная страница сайта «${siteBrand}».`,
       canonical: `${siteUrl}/${rel}`,
       robots: 'noindex, nofollow',
     });
@@ -983,7 +983,7 @@ async function main() {
       const description =
         (typeof n.seoDescription === 'string' && n.seoDescription.trim()) ||
         plainFromMaybeHtml(n.excerpt || n.summary || n.body || n.content || '', 200) ||
-        `Новость ${siteBrand}.`;
+        `Новость «${siteBrand}».`;
       const image = typeof n.imageUrl === 'string' && n.imageUrl
         ? (n.imageUrl.startsWith('/') ? `${siteUrl}${n.imageUrl}` : n.imageUrl)
         : null;
@@ -1066,7 +1066,7 @@ async function main() {
       '@type': 'RealEstateAgent',
       '@id': `${siteUrl}/#org`,
       name: ORG_NAME,
-      alternateName: siteBrand,
+      alternateName: 'ЮгАкцент',
       url: `${siteUrl}/`,
       taxID: ORG_TAX_ID,
       email: orgEmail,
@@ -1077,7 +1077,7 @@ async function main() {
     };
     const BODIES = {
       about: {
-        h1: 'О компании «Южный Акцент»',
+        h1: 'О компании «Юг Акцент»',
         lead: `Агентство недвижимости в Анапе. Подбираем квартиры в новостройках ${SERVICE_AREA_GENITIVE}.`,
         paragraphs: [
           'Помогаем выбрать жилой комплекс и квартиру под бюджет и цель покупки, показываем объекты, проверяем документы застройщика и сопровождаем сделку.',
@@ -1089,7 +1089,7 @@ async function main() {
       },
       contacts: {
         h1: 'Контакты',
-        lead: `Офис ${siteBrand} в Анапе. Консультация по подбору новостроек бесплатная.`,
+        lead: `Офис «${siteBrand}» в Анапе. Консультация по подбору новостроек бесплатная.`,
         // Тот же смысл, что на странице «Контакты» (С2: без JS поисковик видел ~300 знаков)
         paragraphs: [
           'Приезжайте в офис: покажем подборку на большом экране, разберём планировки и документы. Консультация бесплатная, записываться заранее не нужно.',

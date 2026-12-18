@@ -171,7 +171,7 @@ export function buildMaxText(lead: LeadInfo, includePd: boolean): string {
       ]
     : [`<b>Заявка №${lead.id}</b> — контакты в админке`];
   const lines = [
-    '<b>Новая заявка с сайта «Южный Акцент»</b>',
+    '<b>Новая заявка с сайта «Юг Акцент»</b>',
     '',
     ...pd,
     `<b>Тип заявки:</b> ${escapeHtml(lead.typeLabel)}`,

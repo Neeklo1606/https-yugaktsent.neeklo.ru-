@@ -99,7 +99,7 @@ export class TelegramNotifyService implements OnModuleInit {
       ? [`<b>Имя:</b> ${escapeHtml(row.name || '—')}`, `<b>Телефон:</b> ${escapeHtml(row.phone || '—')}`]
       : [`<b>Заявка №${row.id}</b> — контакты в админке: ${escapeHtml(`${this.publicSiteUrl}/admin/requests/${row.id}`)}`];
     const lines = [
-      '<b>Новая заявка с сайта «Южный Акцент»</b>',
+      '<b>Новая заявка с сайта «Юг Акцент»</b>',
       '',
       ...pdLines,
       `<b>Тип заявки:</b> ${escapeHtml(typeLabel)}`,
@@ -182,7 +182,7 @@ export class TelegramNotifyService implements OnModuleInit {
       await this.sendMessage(
         token,
         req.telegramChatId,
-        `Готово${hello}! Доступ к уведомлениям «Южный Акцент» одобрен. Теперь вы будете получать новые заявки.`,
+        `Готово${hello}! Доступ к уведомлениям «Юг Акцент» одобрен. Теперь вы будете получать новые заявки.`,
       );
     }
 
@@ -291,7 +291,7 @@ export class TelegramNotifyService implements OnModuleInit {
           token,
           message.chat.id,
           [
-            'Добро пожаловать в «Южный Акцент».',
+            'Добро пожаловать в «Юг Акцент».',
             '',
             'Быстрое меню:',
             '🔎 Поиск — поиск по фильтрам',
@@ -670,7 +670,7 @@ export class TelegramNotifyService implements OnModuleInit {
     });
     let sent = 0;
     for (const r of recipients) {
-      if (await this.sendMessage(token, r.telegramChatId, 'Проверка уведомлений сайта «Южный Акцент»: бот подключён, заявки будут приходить сюда.')) sent += 1;
+      if (await this.sendMessage(token, r.telegramChatId, 'Проверка уведомлений сайта «Юг Акцент»: бот подключён, заявки будут приходить сюда.')) sent += 1;
     }
     return {
       ok: recipients.length === 0 || sent > 0,

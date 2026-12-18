@@ -1,5 +1,5 @@
-UPDATE site_settings SET value = 'ЮгАкцент', updated_at = NOW() WHERE key = 'company_name';
-UPDATE site_settings SET value = 'ЮгАкцент — новостройки Анапы', updated_at = NOW() WHERE key = 'site_title';
+UPDATE site_settings SET value = 'Юг Акцент', updated_at = NOW() WHERE key = 'company_name';
+UPDATE site_settings SET value = 'Юг Акцент — новостройки Анапы', updated_at = NOW() WHERE key = 'site_title';
 UPDATE site_settings SET value = 'Агентство недвижимости', updated_at = NOW() WHERE key = 'site_tagline';
 UPDATE site_settings SET value = '/logo-yug-aktsent.png', updated_at = NOW() WHERE key = 'site_logo_url';
 INSERT INTO site_settings (key, value, group_name, label, field_type, sort_order, created_at, updated_at)

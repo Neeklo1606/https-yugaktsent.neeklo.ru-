@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Полный деплой ЮгАкцент (домен сайта — PUBLIC_SITE_URL в .env, с 2026-12-10 https://www.ugakcent.ru).
+# Полный деплой Юг Акцент (домен сайта — PUBLIC_SITE_URL в .env, с 2026-12-10 https://www.ugakcent.ru).
 # Запуск: bash /var/www/yugaktsent-lg/deploy/yugaktsent/deploy-full.sh
 
 PROJECT_DIR="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
 export DEPLOY_ROOT="$PROJECT_DIR"
 LOG_DIR="/var/log/yugaktsent-lg"
 
-echo "=== ЮгАкцент: деплой ==="
+echo "=== Юг Акцент: деплой ==="
 echo "Project: $PROJECT_DIR"
 echo ""
 
@@ -65,7 +65,7 @@ export VITE_PUBLIC_SITE_URL="$SITE_FOR_WEB"
 # Флаги прод-сборки (раньше задавались руками при ручной сборке — теперь здесь):
 #  IMAGE_PROXY / IMAGE_PROXY_LOCAL — фото через nginx-ресайзер /img/<w>/...
 #  ADMIN_DEMO_EDITING — редактор экспертов в админке, пока нет API сохранения
-export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-ЮгАкцент}"
+export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-Юг Акцент}"
 export VITE_DEFAULT_REGION_CODE="${VITE_DEFAULT_REGION_CODE:-anapa}"
 export VITE_IMAGE_PROXY="${VITE_IMAGE_PROXY:-1}"
 export VITE_IMAGE_PROXY_LOCAL="${VITE_IMAGE_PROXY_LOCAL:-1}"

@@ -71,7 +71,7 @@ export default function AdminLayout() {
           <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shrink-0">
             <span className="text-primary-foreground font-bold text-xs">ЮА</span>
           </div>
-          {!collapsed && <span className="font-semibold text-sm truncate">ЮгАкцент · админка</span>}
+          {!collapsed && <span className="font-semibold text-sm truncate">Юг Акцент · админка</span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-2" aria-label="Разделы админки">
           {navGroups.map((group) => (

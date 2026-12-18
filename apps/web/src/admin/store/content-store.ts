@@ -37,12 +37,12 @@ export interface PageContent {
 const defaultHomeContent: PageContent = {
   slug: '/',
   title: 'Главная',
-  meta_title: 'ЮгАкцент — новостройки и недвижимость в Анапе',
-  meta_description: 'Каталог новостроек и квартир в Анапе. Подбор, карта, консультация специалистов ЮгАкцент.',
+  meta_title: 'Юг Акцент — новостройки и недвижимость в Анапе',
+  meta_description: 'Каталог новостроек и квартир в Анапе. Подбор, карта, консультация специалистов «Юг Акцент».',
   og_image: '',
   status: 'published',
   sections: [
-    { id: 'home-hero', type: 'hero', label: 'Hero секция', position: 0, is_active: true, settings: { title: 'ЮгАкцент', subtitle: 'Новостройки и вторичка Юга России', searchPlaceholder: 'Поиск по сайту', buttonText: 'Показать объекты', location: 'Анапа', tabs: ['Квартиры', 'Паркинги', 'Дома с участками', 'Участки', 'Коммерция'] } },
+    { id: 'home-hero', type: 'hero', label: 'Hero секция', position: 0, is_active: true, settings: { title: 'Юг Акцент', subtitle: 'Новостройки и вторичка Юга России', searchPlaceholder: 'Поиск по сайту', buttonText: 'Показать объекты', location: 'Анапа', tabs: ['Квартиры', 'Паркинги', 'Дома с участками', 'Участки', 'Коммерция'] } },
     { id: 'home-categories', type: 'category_tiles', label: 'Плитки категорий', position: 1, is_active: true, settings: { items: [
       { name: 'Новостройки', link: '/catalog' },
       { name: 'Вторичная\nнедвижимость', link: '/catalog' },
@@ -83,14 +83,14 @@ const defaultHomeContent: PageContent = {
       { title: 'Аренда', items: ['Квартиры', 'Дома', 'Офисы', 'Склады', 'Помещения'] },
       { title: 'Ипотека', items: ['Калькулятор', 'Банки-партнеры', 'Программы', 'Рефинансирование'] },
       { title: 'Компания', items: ['О нас', 'Контакты', 'Карьера', 'Блог', 'Партнерам'] },
-    ], copyright: '© 2026 ЮгАкцент. Все права защищены.' } },
+    ], copyright: '© 2026 Юг Акцент. Все права защищены.' } },
   ],
 };
 
 const defaultCatalogContent: PageContent = {
   slug: '/catalog',
   title: 'Каталог',
-  meta_title: 'Каталог недвижимости — ЮгАкцент',
+  meta_title: 'Каталог недвижимости — Юг Акцент',
   meta_description: 'Все объекты недвижимости в одном каталоге.',
   og_image: '',
   status: 'published',
@@ -109,7 +109,7 @@ const defaultCatalogContent: PageContent = {
 const defaultCatalogZhkContent: PageContent = {
   slug: '/catalog-zhk',
   title: 'Каталог ЖК',
-  meta_title: 'Каталог ЖК — ЮгАкцент',
+  meta_title: 'Каталог ЖК — Юг Акцент',
   meta_description: 'Каталог жилых комплексов в Москве.',
   og_image: '',
   status: 'published',
@@ -127,7 +127,7 @@ const defaultCatalogZhkContent: PageContent = {
 const defaultNewsContent: PageContent = {
   slug: '/news',
   title: 'Новости',
-  meta_title: 'Новости — ЮгАкцент',
+  meta_title: 'Новости — Юг Акцент',
   meta_description: 'Последние новости рынка недвижимости.',
   og_image: '',
   status: 'published',

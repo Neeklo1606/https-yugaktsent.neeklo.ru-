@@ -1,5 +1,5 @@
 [Unit]
-Description=ЮгАкцент — сторож API (зависание → перезапуск, уведомление в Telegram из /etc/yugaktsent/monitor.env)
+Description=Юг Акцент — сторож API (зависание → перезапуск, уведомление в Telegram из /etc/yugaktsent/monitor.env)
 After=yugaktsent-api.service
 
 [Service]

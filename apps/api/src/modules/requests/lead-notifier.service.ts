@@ -150,7 +150,7 @@ export class LeadNotifierService {
     let lastError: string | undefined;
     for (const chatId of chatIds) {
       try {
-        await sendMaxMessage(token, chatId, 'Проверка: уведомления о заявках с сайта «Южный Акцент» подключены.', {
+        await sendMaxMessage(token, chatId, 'Проверка: уведомления о заявках с сайта «Юг Акцент» подключены.', {
           fetchImpl: this.fetchImpl,
         });
         sent += 1;

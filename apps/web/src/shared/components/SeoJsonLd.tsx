@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { ORG_ALT_NAME, ORG_EMAIL, ORG_NAME, ORG_TAX_ID } from '@/shared/seo/org';
 import { DEFAULT_SOCIAL_URLS } from '@/shared/lib/social-links';
 
-const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'ЮгАкцент';
+const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'Юг Акцент';
 const SITE_URL =
   (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'https://www.ugakcent.ru';

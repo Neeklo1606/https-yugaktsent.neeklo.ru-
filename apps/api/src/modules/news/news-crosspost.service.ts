@@ -254,8 +254,8 @@ export class NewsCrosspostService {
     return buildNewsRss({
       siteUrl: this.siteUrl,
       selfUrl: this.rssUrl,
-      title: 'Южный Акцент — новости недвижимости',
-      description: 'Новости агентства недвижимости «Южный Акцент»: новостройки, ипотека, рынок жилья юга России',
+      title: 'Юг Акцент — новости недвижимости',
+      description: 'Новости агентства недвижимости «Юг Акцент»: новостройки, ипотека, рынок жилья юга России',
       items: rows.map((r) => ({ ...r, imageUrl: firstMedia.get(r.id) ?? r.imageUrl })),
     });
   }

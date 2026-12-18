@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Первичная установка ЮгАкцент на сервере (на чистом сервере сначала provision-server.sh)
+# Первичная установка Юг Акцент на сервере (на чистом сервере сначала provision-server.sh)
 #   export DEPLOY_ROOT=/var/www/yugaktsent-lg
 #   bash deploy/yugaktsent/bootstrap-server.sh
 
@@ -9,7 +9,7 @@ DEPLOY_ROOT="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
 LG_REPO_URL="${LG_REPO_URL:-git@github.com:letoceiling-coder/https-yugaktsent.neeklo.ru-.git}"
 DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 
-echo "=== ЮгАкцент bootstrap ==="
+echo "=== Юг Акцент bootstrap ==="
 echo "DEPLOY_ROOT=$DEPLOY_ROOT  branch=$DEPLOY_BRANCH"
 echo ""
 

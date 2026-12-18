@@ -32,7 +32,7 @@ const ThemePreview = ({ overrides, device }: { overrides: ThemeOverrides; device
     <div className={cn('mx-auto overflow-hidden rounded-card border border-border shadow-raised transition-[width]', mobile ? 'w-[360px] max-w-full' : 'w-full')}>
       <div ref={ref} className="bg-background text-foreground">
         <div className="flex h-12 items-center justify-between border-b border-border bg-card px-4">
-          <span className="text-[14px] font-semibold">ЮгАкцент</span>
+          <span className="text-[14px] font-semibold">Юг Акцент</span>
           {!mobile ? (
             <span className="flex gap-4 text-[13px] text-muted-foreground">
               <span className="text-primary">Каталог</span>

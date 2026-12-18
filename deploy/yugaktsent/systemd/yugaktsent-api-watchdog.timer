@@ -1,5 +1,5 @@
 [Unit]
-Description=ЮгАкцент — сторож API раз в минуту
+Description=Юг Акцент — сторож API раз в минуту
 
 [Timer]
 OnBootSec=2min

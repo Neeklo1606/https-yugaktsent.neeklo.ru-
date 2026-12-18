@@ -168,7 +168,7 @@ export const DEFAULT_SEO_SITE_SETTINGS: Array<{
 }> = [
   {
     key: 'site_title',
-    value: 'ЮгАкцент — новостройки Анапы',
+    value: 'Юг Акцент — новостройки Анапы',
     groupName: 'seo',
     label: 'Title сайта',
     fieldType: SiteSettingFieldType.TEXT,
@@ -204,7 +204,7 @@ export const DEFAULT_SEO_LANDING_SETTINGS: Array<{
   {
     key: 'seo_landing_district_intro',
     value:
-      'Квартиры и новостройки в районе {district}{regionSuffix}. Актуальные объекты из официального фида застройщиков на сайте «Южный Акцент».',
+      'Квартиры и новостройки в районе {district}{regionSuffix}. Актуальные объекты из официального фида застройщиков на сайте «Юг Акцент».',
     groupName: 'seo_landings',
     label: 'Шаблон intro: район (плейсхолдеры {district}, {region}, {regionSuffix})',
     fieldType: SiteSettingFieldType.TEXTAREA,
@@ -501,7 +501,7 @@ export const DEFAULT_COMPANY_LEGAL_SITE_SETTINGS: Array<{
     key: 'legal_entity',
     value: '',
     groupName: 'company',
-    label: 'Юрлицо полностью, как в ЕГРЮЛ (например, ООО «ЮгАкцент» или ИП Иванов Иван Иванович) — выводится в политике и подвале',
+    label: 'Юрлицо полностью, как в ЕГРЮЛ (например, ООО «Юг Акцент» или ИП Иванов Иван Иванович) — выводится в политике и подвале',
     fieldType: SiteSettingFieldType.TEXT,
     sortOrder: 1,
   },
