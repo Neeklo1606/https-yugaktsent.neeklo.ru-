@@ -59,3 +59,10 @@ test("Domix: регион по адресу — Крым и Ростов чуж�
   assert.equal(subjectFromAddress("Ростов-на-Дону, Новочеркасское ш."), "Ростовская область");
   assert.equal(subjectFromAddress("354055, Краснодарский край, Сочи"), "Краснодарский край");
 });
+
+test("ошибка по лоту в статусе фида читается, а не [object Object]", async () => {
+  const { lotErrorText } = await import("./syncFeed.js");
+  const t = lotErrorText({ externalId: "abc", error: "HTTP 400 планировка" }, 3);
+  assert.equal(t, "Ошибок: 3. HTTP 400 планировка (лот abc)");
+  assert.equal(lotErrorText("просто текст"), "просто текст");
+});

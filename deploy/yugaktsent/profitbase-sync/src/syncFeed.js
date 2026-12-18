@@ -641,7 +641,7 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
         updated: result.updated,
         errors: result.errors?.length ?? 0,
         ...(result.errors?.length
-          ? { errorMessage: String(result.errors[0]).slice(0, 1000) }
+          ? { errorMessage: lotErrorText(result.errors[0], result.errors.length).slice(0, 1000) }
           : allSkipped
             ? { errorMessage: `Все ${result.skipped} лотов пропущены: в выгрузке нет площади или цены, без них квартиру на сайт не добавить` }
             : {}),
@@ -722,6 +722,13 @@ async function resolveFeeds(lg) {
 }
 
 /** Понятная причина сбоя для админки: «fetch failed» без причины ничего не говорит */
+/** Ошибка по лоту для админки: элемент errors — объект { externalId, error } или строка. */
+export function lotErrorText(e, count = 1) {
+  const text = e && typeof e === "object" ? String(e.error ?? JSON.stringify(e)) : String(e);
+  const id = e && typeof e === "object" && e.externalId ? ` (лот ${e.externalId})` : "";
+  return `${count > 1 ? `Ошибок: ${count}. ` : ""}${text}${id}`;
+}
+
 export function syncErrorText(err) {
   const cause = err?.cause?.code || err?.cause?.message;
   const base = err?.message || String(err);

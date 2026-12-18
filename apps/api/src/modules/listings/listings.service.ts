@@ -66,7 +66,8 @@ function assertMediaLibraryUrl(u: string | undefined | null, label: string) {
  * на диск. Разрешены только https и только хосты поставщиков фидов (env FEED_MEDIA_HOSTS
  * через запятую дополняет список). Остальные поля медиа — только из медиатеки.
  */
-const DEFAULT_FEED_MEDIA_HOSTS = ['profitbase.ru', 'bx.sskuban.ru'];
+// tochno.life, feed.tw1.ru — планировки ГК «Точно» (фиды Domix).
+const DEFAULT_FEED_MEDIA_HOSTS = ['profitbase.ru', 'bx.sskuban.ru', 'tochno.life', 'feed.tw1.ru'];
 export function isTrustedFeedMediaUrl(u: string): boolean {
   let url: URL;
   try {
