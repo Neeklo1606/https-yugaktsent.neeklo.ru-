@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsInt, IsString, IsNumber, Min, Max, IsIn } from 'class-validator';
+import { IsOptional, IsInt, IsString, IsNumber, Min, Max, IsIn, Matches } from 'class-validator';
+import { HANDOVER_PATTERN } from '../listing-handover.util';
 import { Type, Transform } from 'class-transformer';
 
 export class QueryListingsDto {
@@ -125,4 +126,11 @@ export class QueryListingsDto {
   @IsOptional()
   @IsIn(['secondary', 'new_building'])
   apartment_market?: string;
+
+  @ApiPropertyOptional({
+    description: 'Срок сдачи: r — сдан; 2027 — в этом году; g2029 — в этом году или позже',
+  })
+  @IsOptional()
+  @Matches(HANDOVER_PATTERN)
+  handover?: string;
 }

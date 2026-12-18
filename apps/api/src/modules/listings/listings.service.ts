@@ -41,6 +41,7 @@ import type { ManualSellerDto } from './dto/manual-seller.dto';
 import { ListingsGovernanceService } from './listings-governance.service';
 import { ListingsPromotionService } from './listings-promotion.service';
 import { effectivePromotion, isListingStale } from '@lg/shared';
+import { handoverWhere } from './listing-handover.util';
 
 const MEDIA_LIB_PREFIX = '/uploads/media/';
 type ActorContext = { userId: string; role: string };
@@ -564,6 +565,8 @@ export class ListingsService implements OnModuleInit {
       const roomTypeIds = await this.resolveRoomListingTypeIds();
       listingAndBuckets.push(this.apartmentCategoryWhere(query.apartment_category, roomTypeIds));
     }
+    const handover = handoverWhere(query.handover);
+    if (handover) listingAndBuckets.push(handover);
     if (listingAndBuckets.length) {
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
