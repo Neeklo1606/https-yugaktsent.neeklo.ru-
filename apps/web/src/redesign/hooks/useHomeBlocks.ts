@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiGet } from '@/lib/api';
 import { persistedQueryOptions, writePersisted } from '@/shared/lib/persisted-query';
 import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
-import type { ApiBlockListRow } from '@/redesign/lib/blocks-from-api';
+import { mapApiBlockListRowToResidentialComplex, type ApiBlockListRow } from '@/redesign/lib/blocks-from-api';
+import { complexMinPrice } from '@/redesign/lib/card-visual';
 
 /**
  * Один запрос комплексов на всю главную.
@@ -49,4 +51,55 @@ export function useHomeBlocksTotals(): { cities: string[]; complexes: number; fl
   const names = [...new Set(rows.map((b) => b.region?.name).filter((n): n is string => Boolean(n)))];
   names.sort((a, b) => (CITY_ORDER.indexOf(a) + 99) % 99 - ((CITY_ORDER.indexOf(b) + 99) % 99) || a.localeCompare(b, 'ru'));
   return { cities: names, complexes: rows.length, flats };
+}
+
+export type HomeCityStat = {
+  regionId: number;
+  name: string;
+  complexes: number;
+  flats: number;
+  /** Минимальная цена квартиры среди ЖК города, ₽ (как «от» на карточках) */
+  priceFrom: number | null;
+  builders: number;
+};
+
+/**
+ * Сводка по городам из того же кэша ЖК (allRegions): число ЖК, квартир, «от» и застройщиков.
+ * Только реальные данные каталога — для карты городов и блока «Почему мы» на главной.
+ */
+export function useHomeCityStats(): { cities: HomeCityStat[]; builders: number; complexes: number; flats: number } | null {
+  const { data } = useHomeBlocks({ allRegions: true });
+  return useMemo(() => {
+    const rows = data?.data ?? [];
+    if (rows.length === 0) return null;
+    const byRegion = new Map<number, { stat: HomeCityStat; builders: Set<string> }>();
+    const allBuilders = new Set<string>();
+    for (const b of rows) {
+      const region = b.region;
+      if (!region?.id || !region.name) continue;
+      let entry = byRegion.get(region.id);
+      if (!entry) {
+        entry = { stat: { regionId: region.id, name: region.name, complexes: 0, flats: 0, priceFrom: null, builders: 0 }, builders: new Set() };
+        byRegion.set(region.id, entry);
+      }
+      entry.stat.complexes += 1;
+      entry.stat.flats += b._count?.listings ?? 0;
+      const min = complexMinPrice(mapApiBlockListRowToResidentialComplex(b));
+      if (min != null && (entry.stat.priceFrom == null || min < entry.stat.priceFrom)) entry.stat.priceFrom = min;
+      const builder = b.builder?.name?.trim();
+      if (builder) {
+        entry.builders.add(builder);
+        allBuilders.add(builder);
+      }
+    }
+    const cities = [...byRegion.values()].map(({ stat, builders }) => ({ ...stat, builders: builders.size }));
+    const rank = (n: string) => (CITY_ORDER.indexOf(n) + 99) % 99;
+    cities.sort((a, z) => rank(a.name) - rank(z.name) || a.name.localeCompare(z.name, 'ru'));
+    return {
+      cities,
+      builders: allBuilders.size,
+      complexes: cities.reduce((s, c) => s + c.complexes, 0),
+      flats: cities.reduce((s, c) => s + c.flats, 0),
+    };
+  }, [data]);
 }

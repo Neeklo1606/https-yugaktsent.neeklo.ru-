@@ -6,6 +6,8 @@ import QuickSearch from '@/redesign/components/home/QuickSearch';
 import PopularComplexesSection from '@/redesign/components/home/PopularComplexesSection';
 import HomeApartmentsSection from '@/redesign/components/home/HomeApartmentsSection';
 import HomeAboutSection from '@/redesign/components/home/HomeAboutSection';
+import HomeCitiesSection from '@/redesign/components/home/HomeCitiesSection';
+import HomeWhyUsSection from '@/redesign/components/home/HomeWhyUsSection';
 import CityQuiz from '@/redesign/components/home/CityQuiz';
 import HomeMortgageSection from '@/redesign/components/home/HomeMortgageSection';
 import HomeFaqSection from '@/redesign/components/home/HomeFaqSection';
@@ -81,8 +83,16 @@ const RedesignIndex = () => {
 
       {/* Ниже первых экранов — собираются по мере прокрутки (быстрее первая загрузка на телефоне) */}
       {/* Квартиры: указатель по комнатности + планировки — один блок вместо «Квартир в продаже» и «Купить квартиру» */}
+      {/* Города края на схеме: реальные ЖК, квартиры и цены по каждому городу (12.2026) */}
+      <DeferredSection minHeight={760}>
+        <HomeCitiesSection />
+      </DeferredSection>
       <DeferredSection minHeight={880}>
         <HomeApartmentsSection />
+      </DeferredSection>
+      {/* «Почему мы»: цифры только из каталога + этапы сделки (12.2026) */}
+      <DeferredSection minHeight={900}>
+        <HomeWhyUsSection />
       </DeferredSection>
       {/* Квиз «подбор города» — одной карточкой, ниже первых подборок (созвон 24.11) */}
       <DeferredSection minHeight={320}>

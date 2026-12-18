@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { groupMortgagePrograms, mortgageProgramKind, requiredMonthlyIncome } from './mortgage-math';
 import {
   annuityPayment,
   calcMortgage,
@@ -68,5 +69,32 @@ describe('настройки программ и банков', () => {
 
   it('формат рублей с разрядами', () => {
     expect(formatRub(1234567.4).replace(/\s/g, ' ')).toBe('1 234 567 ₽');
+  });
+});
+
+
+describe('ориентир по доходу и виды программ', () => {
+  it('доход — платёж ×2, округлённый вверх до тысячи', () => {
+    expect(requiredMonthlyIncome(46_321)).toBe(93_000);
+    expect(requiredMonthlyIncome(0)).toBe(0);
+    expect(requiredMonthlyIncome(Number.NaN)).toBe(0);
+  });
+  it('вид программы по названию', () => {
+    expect(mortgageProgramKind('Семейная, 2 детей')).toBe('family');
+    expect(mortgageProgramKind('IT-ипотека')).toBe('it');
+    expect(mortgageProgramKind('Ипотека для IT')).toBe('it');
+    expect(mortgageProgramKind('Базовая')).toBe('standard');
+    expect(mortgageProgramKind('Дальневосточная')).toBe('other');
+    expect(mortgageProgramKind('Digital')).toBe('other');
+  });
+  it('группировка сохраняет порядок', () => {
+    const g = groupMortgagePrograms([
+      { name: 'Семейная, 1 ребёнок', rate: 10 },
+      { name: 'Базовая', rate: 20 },
+      { name: 'Семейная, 2 детей', rate: 8 },
+    ]);
+    expect(g.family.map((p) => p.rate)).toEqual([10, 8]);
+    expect(g.standard).toHaveLength(1);
+    expect(g.it).toHaveLength(0);
   });
 });
