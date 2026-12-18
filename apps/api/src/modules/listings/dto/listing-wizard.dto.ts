@@ -125,6 +125,18 @@ export class WizardPayloadDto implements WizardServerPayload {
   @IsString()
   planUrl!: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  description?: string;
+
   @ApiPropertyOptional({ type: WizardSellerPayloadDto })
   @IsOptional()
   @ValidateNested()

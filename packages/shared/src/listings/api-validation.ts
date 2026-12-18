@@ -216,14 +216,16 @@ export function formatApiValidationError(raw: string, status?: number): string {
   return unique.slice(0, 3).join(' · ');
 }
 
-/** Hint for wizard step index from validation field paths (0–4). */
+/** Hint for wizard step index from validation field paths (см. WIZARD_STEP). */
 export function wizardStepFromValidationFields(errors: FieldValidationError[]): number | undefined {
   const stepFields: Record<number, readonly string[]> = {
     0: ['kind'],
-    1: ['regionId', 'blockId', 'address', 'lat', 'lng', 'price'],
-    2: ['apartment', 'house', 'land', 'commercial', 'parking', 'mainPhotoUrl', 'extraPhotoUrls', 'planUrl'],
-    3: ['ownerUserId', 'ownerMode', 'seller'],
-    4: ['publishAction'],
+    1: ['regionId', 'blockId', 'address', 'lat', 'lng'],
+    2: ['apartment', 'house', 'land', 'commercial', 'parking'],
+    3: ['price', 'ownerUserId', 'ownerMode', 'seller'],
+    4: ['mainPhotoUrl', 'extraPhotoUrls', 'planUrl'],
+    5: ['title', 'description'],
+    6: ['publishAction'],
   };
 
   for (const [stepStr, fields] of Object.entries(stepFields)) {

@@ -596,7 +596,8 @@ export class ListingsService implements OnModuleInit {
         landParts.push({ areaSotki: landArea });
       }
       const landCats = this.parseStringList(query.land_categories);
-      if (landCats.length) landParts.push({ landCategory: { in: landCats } });
+      // «Назначение» в каталоге (ИЖС, СНТ, Коммерция) хранится либо в категории (старые записи и фиды), либо в ВРИ
+      if (landCats.length) landParts.push({ OR: [{ landCategory: { in: landCats } }, { permittedUse: { in: landCats } }] });
       if (landParts.length) where.land = { AND: landParts };
     }
 

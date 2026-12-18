@@ -16,6 +16,10 @@ export const LEAD_CHANNEL_SETTING_KEYS = [
   'topnlab_api_url',
   'topnlab_action',
   'topnlab_to_number',
+  'bitrix24_webhook_url',
+  'amocrm_domain',
+  'amocrm_token',
+  'amocrm_pipeline_id',
 ] as const;
 
 export type LeadChannelSettings = Partial<Record<(typeof LEAD_CHANNEL_SETTING_KEYS)[number], string>>;
@@ -39,6 +43,14 @@ export function topnlabEnabled(s: LeadChannelSettings): boolean {
   return filled(s.topnlab_appkey) && filled(s.topnlab_api_url);
 }
 
+export function bitrix24Enabled(s: LeadChannelSettings): boolean {
+  return filled(s.bitrix24_webhook_url);
+}
+
+export function amocrmEnabled(s: LeadChannelSettings): boolean {
+  return filled(s.amocrm_domain) && filled(s.amocrm_token);
+}
+
 /**
  * Флаги для публичной политики. telegramActive — бот настроен и есть активные получатели.
  * Мессенджеры попадают в политику, только если им уходят имя и телефон (иначе там лишь номер заявки).
@@ -47,6 +59,8 @@ export function leadProcessorFlags(s: LeadChannelSettings, telegramActive: boole
   const out: Record<string, '1'> = {};
   if (filled(s.lead_webhook_url)) out.lead_processor_webhook = '1';
   if (topnlabEnabled(s)) out.lead_processor_topnlab = '1';
+  if (bitrix24Enabled(s)) out.lead_processor_bitrix24 = '1';
+  if (amocrmEnabled(s)) out.lead_processor_amocrm = '1';
   if (maxEnabled(s) && isOn(s.max_notify_include_pd)) out.lead_processor_max = '1';
   if (telegramActive && isOn(s.telegram_notify_include_pd)) out.lead_processor_telegram = '1';
   return out;

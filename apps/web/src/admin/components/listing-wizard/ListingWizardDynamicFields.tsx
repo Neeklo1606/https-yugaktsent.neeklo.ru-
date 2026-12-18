@@ -71,6 +71,10 @@ function FieldControl({
         : field.refKey === 'finishings'
           ? finishings.map((x) => ({ value: String(x.id), label: x.name }))
           : (field.options ?? []).map((o) => ({ value: o.value, label: o.label }));
+    // Старое значение не из списка (например, из фида) — показываем как есть, чтобы не потерять его при сохранении
+    if (typeof value === 'string' && value && !opts.some((o) => o.value === value)) {
+      opts.unshift({ value, label: value });
+    }
 
     return (
       <select

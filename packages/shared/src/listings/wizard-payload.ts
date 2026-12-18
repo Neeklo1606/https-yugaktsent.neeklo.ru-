@@ -24,6 +24,10 @@ export type WizardServerPayload = {
   mainPhotoUrl: string;
   extraPhotoUrls: string[];
   planUrl: string;
+  /** Заголовок карточки (необязательно — иначе собирается из параметров). */
+  title?: string;
+  /** Описание объекта для карточки и выгрузок в площадки. */
+  description?: string;
   seller: {
     fullName: string;
     phone: string;

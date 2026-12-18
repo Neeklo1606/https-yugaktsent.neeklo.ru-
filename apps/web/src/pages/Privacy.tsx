@@ -17,6 +17,8 @@ const Privacy = () => {
   // Куда дублируются заявки — флаги считает API по «Ключам и подключениям» (значения ключей наружу не отдаются)
   const crmWebhook = settingOptional(settings, 'lead_processor_webhook') === '1';
   const topnlab = settingOptional(settings, 'lead_processor_topnlab') === '1';
+  const bitrix24 = settingOptional(settings, 'lead_processor_bitrix24') === '1';
+  const amocrm = settingOptional(settings, 'lead_processor_amocrm') === '1';
   const maxPd = settingOptional(settings, 'lead_processor_max') === '1';
   const telegramPd = settingOptional(settings, 'lead_processor_telegram') === '1';
   return (
@@ -120,6 +122,13 @@ const Privacy = () => {
               Данные заявки (имя, телефон, электронная почта, комментарий, объект, адрес страницы) передаются в
               CRM-систему TopnLab, в которой агентство ведёт работу с обращениями; обработка осуществляется по
               поручению оператора.
+            </li>
+          ) : null}
+          {bitrix24 || amocrm ? (
+            <li>
+              Данные заявки (имя, телефон, электронная почта, комментарий, объект, адрес страницы, метки рекламной
+              кампании) передаются в CRM-систему {[bitrix24 ? '«Битрикс24» (ООО «1С-Битрикс», Россия)' : null, amocrm ? '«amoCRM» (ООО «АМО», Россия)' : null].filter(Boolean).join(' и ')}, в которой
+              агентство ведёт работу с обращениями; обработка осуществляется по поручению оператора.
             </li>
           ) : null}
           {crmWebhook ? (

@@ -10,6 +10,8 @@ import {
   isLiveListingVisibility,
   resolveRoomListingTypeIds,
   resolveWizardApiKind,
+  LAND_COMMUNICATION_FIELDS,
+  WIZARD_STEP_TITLES,
   type ListingWizardUiKind,
   type WizardServerPayload,
 } from '@lg/shared';
@@ -227,7 +229,7 @@ export class ListingsWizardService {
 
     await this.saveDraft(
       listingId,
-      { payload: dto.payload, expectedVersion: dto.expectedVersion, wizardStep: 4 },
+      { payload: dto.payload, expectedVersion: dto.expectedVersion, wizardStep: WIZARD_STEP_TITLES.length - 1 },
       actor,
     );
 
@@ -354,6 +356,8 @@ export class ListingsWizardService {
       mainPhotoUrl: '',
       extraPhotoUrls: [],
       planUrl: '',
+      title: '',
+      description: '',
       seller: { fullName: '', phone: '', email: '', address: '' },
     };
   }
@@ -487,8 +491,12 @@ export class ListingsWizardService {
         ? {
             areaSotki: dec(listing.land.areaSotki?.toString()),
             landCategory: listing.land.landCategory ?? '',
+            permittedUse: listing.land.permittedUse ?? '',
             cadastralNumber: listing.land.cadastralNumber ?? '',
             hasCommunications: listing.land.hasCommunications ?? false,
+            ...Object.fromEntries(
+              LAND_COMMUNICATION_FIELDS.map((c) => [c.field, (listing.land?.communications ?? []).includes(c.value)]),
+            ),
           }
         : {},
       commercial: listing.commercial
@@ -510,6 +518,8 @@ export class ListingsWizardService {
       mainPhotoUrl,
       extraPhotoUrls,
       planUrl,
+      title: listing.title ?? '',
+      description: listing.description ?? '',
       seller: {
         fullName: listing.seller?.fullName ?? '',
         phone: listing.seller?.phone ?? '',
@@ -564,7 +574,11 @@ export class ListingsWizardService {
       ...(lng != null ? { lng: new Prisma.Decimal(lng) } : {}),
       kind: apiKind,
       ...(blockId != null ? { block: { connect: { id: blockId } } } : { block: { disconnect: true } }),
+      ...(payload.title !== undefined ? { title: payload.title.trim() || null } : {}),
+      ...(payload.description !== undefined ? { description: payload.description.trim() || null } : {}),
     };
+    const photoUrl = payload.mainPhotoUrl || null;
+    const extraPhotoUrls = payload.extraPhotoUrls.length ? payload.extraPhotoUrls : Prisma.DbNull;
 
     if (apiKind === 'APARTMENT') {
       const a = payload.apartment;
@@ -633,13 +647,16 @@ export class ListingsWizardService {
         where: { id: listingId },
         data: {
           ...listingPatch,
-          description: strField(h.description) || undefined,
+          // Старые черновики хранили описание дома внутри house; новое поле мастера — общее description
+          ...(payload.description === undefined && strField(h.description)
+            ? { description: strField(h.description) }
+            : {}),
           house: {
             upsert: {
               create: {
                 areaTotal: areaTotal != null ? new Prisma.Decimal(areaTotal) : new Prisma.Decimal(1),
-                photoUrl: payload.mainPhotoUrl || null,
-                extraPhotoUrls: payload.extraPhotoUrls.length ? payload.extraPhotoUrls : Prisma.DbNull,
+                photoUrl,
+                extraPhotoUrls,
               },
               update: {
                 houseType: (strField(h.houseType) || null) as 'DETACHED' | 'SEMI' | 'TOWNHOUSE' | 'DUPLEX' | null,
@@ -665,7 +682,90 @@ export class ListingsWizardService {
       return;
     }
 
-    // Simplified path for other kinds — update listing + kind row photos/area
+    if (apiKind === 'LAND') {
+      const l = payload.land;
+      const area = this.num(strField(l.areaSotki));
+      const communications = LAND_COMMUNICATION_FIELDS.filter((c) => l[c.field] === true).map((c) => c.value);
+      const fields = {
+        landCategory: strField(l.landCategory) || null,
+        permittedUse: strField(l.permittedUse) || null,
+        cadastralNumber: strField(l.cadastralNumber) || null,
+        communications,
+        hasCommunications: communications.length > 0 || l.hasCommunications === true,
+        photoUrl,
+        extraPhotoUrls,
+      };
+      await tx.listing.update({
+        where: { id: listingId },
+        data: {
+          ...listingPatch,
+          land: {
+            upsert: {
+              create: { areaSotki: new Prisma.Decimal(area ?? 1), ...fields },
+              update: { ...(area != null ? { areaSotki: new Prisma.Decimal(area) } : {}), ...fields },
+            },
+          },
+        },
+      });
+      return;
+    }
+
+    if (apiKind === 'COMMERCIAL') {
+      const c = payload.commercial;
+      const area = this.num(strField(c.area));
+      const fields = {
+        commercialType: (strField(c.commercialType) || null) as
+          | 'OFFICE'
+          | 'RETAIL'
+          | 'WAREHOUSE'
+          | 'RESTAURANT'
+          | 'OTHER'
+          | null,
+        floor: this.intNum(strField(c.floor)) ?? null,
+        hasSeparateEntrance: c.hasSeparateEntrance === true,
+        photoUrl,
+        extraPhotoUrls,
+      };
+      await tx.listing.update({
+        where: { id: listingId },
+        data: {
+          ...listingPatch,
+          commercial: {
+            upsert: {
+              create: { area: new Prisma.Decimal(area ?? 1), ...fields },
+              update: { ...(area != null ? { area: new Prisma.Decimal(area) } : {}), ...fields },
+            },
+          },
+        },
+      });
+      return;
+    }
+
+    if (apiKind === 'PARKING') {
+      const p = payload.parking;
+      const area = this.num(strField(p.area));
+      const fields = {
+        parkingType: (strField(p.parkingType) || null) as 'UNDERGROUND' | 'GROUND' | 'MULTILEVEL' | null,
+        floor: this.intNum(strField(p.floor)) ?? null,
+        number: strField(p.number) || null,
+        photoUrl,
+        extraPhotoUrls,
+      };
+      await tx.listing.update({
+        where: { id: listingId },
+        data: {
+          ...listingPatch,
+          parking: {
+            upsert: {
+              create: { area: new Prisma.Decimal(area ?? 1), ...fields },
+              update: { ...(area != null ? { area: new Prisma.Decimal(area) } : {}), ...fields },
+            },
+          },
+        },
+      });
+      return;
+    }
+
     await tx.listing.update({ where: { id: listingId }, data: listingPatch });
   }
 
