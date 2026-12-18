@@ -93,7 +93,7 @@ EXTRA="$(ssh "$HOST" "$SERVER_GIT --no-optional-locks -C '$SERVER_ROOT' status -
   | grep -E '^\?\? ' | sed 's/^?? //' \
   | grep -vE '(^|/)(node_modules|dist|dist-ssr|dist\.[^/]*|dist-ssr\.[^/]*|storage|uploads|logs|qa-artifacts|coverage)/' \
   | grep -vE '(^|/)\.env(\.[^/]*)?$' \
-  | grep -vE '^deploy/yugaktsent/profitbase-sync/state\.json$' \
+  | grep -vE '^deploy/yugaktsent/profitbase-sync/state\.json(\.lock)?$' \
   | grep -vE '\.(log|tsbuildinfo)$' || true)"
 if [ -n "$CHANGED" ] || [ -n "$EXTRA" ]; then
   # Серверные версии расходящихся файлов — рядом с репозиторием, для коммита «Снимок сервера…»
