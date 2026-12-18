@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Подготовка ЧИСТОГО сервера Ubuntu 22.04/24.04 под Юг Акцент (с нуля, root).
+# Подготовка ЧИСТОГО сервера Ubuntu 22.04/24.04 под Южный акцент (с нуля, root).
 # Ставит Node 22 + pnpm, PostgreSQL 16 + PostGIS, Redis, nginx + image_filter,
 # certbot, ufw, swap; затем клонирует репозиторий и запускает bootstrap-server.sh.
 #

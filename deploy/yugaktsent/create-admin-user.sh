@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Создание пользователя админки Юг Акцент
+# Создание пользователя админки Южный акцент
 set -euo pipefail
 ROOT="${DEPLOY_ROOT:-/var/www/yugaktsent-lg}"
 EMAIL="${1:?email required}"

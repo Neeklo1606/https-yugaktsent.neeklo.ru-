@@ -162,10 +162,13 @@ export function ComplexFaq({
   items,
   onAskManager,
   telegramUrl,
+  emptyHint = 'Менеджер ответит по этому комплексу — обычно в течение рабочего дня.',
 }: {
   items: { q: string; a: string }[];
   onAskManager?: () => void;
   telegramUrl?: string | null;
+  /** Подсказка, когда готового ответа нет */
+  emptyHint?: string;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -262,7 +265,7 @@ export function ComplexFaq({
         ) : (
           <div className="mt-6 border-t border-border/70 pt-6">
             <p className="text-[16px] font-medium text-foreground">Готового ответа на «{query.trim()}» нет</p>
-            <p className="mt-1 text-[14px] text-muted-foreground">Менеджер ответит по этому комплексу — обычно в течение рабочего дня.</p>
+            <p className="mt-1 text-[14px] text-muted-foreground">{emptyHint}</p>
             <div className="mt-4">{askButtons}</div>
           </div>
         )}

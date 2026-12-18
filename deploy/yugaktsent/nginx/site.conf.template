@@ -1,4 +1,4 @@
-# Юг Акцент — server-блоки nginx. __DOMAIN__ подставляет install-nginx.sh из SITE_DOMAIN.
+# Южный акцент — server-блоки nginx. __DOMAIN__ подставляет install-nginx.sh из SITE_DOMAIN.
 # Источник: docs/ops/nginx-yugaktsent.proposed.conf (в проде с 30.10–01.11.2026).
 # Нужен модуль image_filter: apt-get install libnginx-mod-http-image-filter
 

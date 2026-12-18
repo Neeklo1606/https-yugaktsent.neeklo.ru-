@@ -7,6 +7,8 @@ import PopularComplexesSection from '@/redesign/components/home/PopularComplexes
 import HomeApartmentsSection from '@/redesign/components/home/HomeApartmentsSection';
 import HomeAboutSection from '@/redesign/components/home/HomeAboutSection';
 import CityQuiz from '@/redesign/components/home/CityQuiz';
+import HomeMortgageSection from '@/redesign/components/home/HomeMortgageSection';
+import HomeFaqSection from '@/redesign/components/home/HomeFaqSection';
 import LatestNews from '@/components/LatestNews';
 import LeadHighlightSection from '@/redesign/components/LeadHighlightSection';
 import FooterSection from '@/components/FooterSection';
@@ -17,7 +19,8 @@ import { useDefaultRegionId } from '@/redesign/hooks/useDefaultRegionId';
 
 /**
  * Главная: первый экран → быстрый подбор (город → комнаты → бюджет) → популярные ЖК →
- * квартиры в продаже (указатель по комнатности + планировки) → о компании с экспертом → новости → заявка → подвал.
+ * квартиры в продаже (указатель по комнатности + планировки) → квиз → ипотечный калькулятор → о компании с экспертом →
+ * новости → частые вопросы → заявка → подвал.
  * Сняты с главной: «Горячие предложения» и «Старт продаж» (дублировали ЖК и показывали
  * карточки без фото), квиз (вызывается кнопкой «Подобрать объект»), карта (есть в нижнем меню).
  */
@@ -85,11 +88,19 @@ const RedesignIndex = () => {
       <DeferredSection minHeight={320}>
         <CityQuiz />
       </DeferredSection>
+      {/* Ипотечный калькулятор — созвон 18.12 */}
+      <DeferredSection minHeight={760}>
+        <HomeMortgageSection />
+      </DeferredSection>
       <DeferredSection minHeight={620}>
         <HomeAboutSection />
       </DeferredSection>
       <DeferredSection minHeight={520}>
         <LatestNews />
+      </DeferredSection>
+      {/* Частые вопросы — созвон 18.12 */}
+      <DeferredSection minHeight={640}>
+        <HomeFaqSection />
       </DeferredSection>
       <DeferredSection minHeight={420}>
         <LeadHighlightSection />

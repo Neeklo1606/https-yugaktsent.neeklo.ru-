@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Дамп БД Юг Акцент. Хранит KEEP_DAYS дней локально.
+# Дамп БД Южный акцент. Хранит KEEP_DAYS дней локально.
 # Прошлый провайдер потерял сервер вместе с бэкапами в /root — поэтому
 # если задан BACKUP_RSYNC_TARGET (user@host:/path) или BACKUP_RCLONE_TARGET
 # (remote:bucket/path), дамп копируется ВНЕ сервера.

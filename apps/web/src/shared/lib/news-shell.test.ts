@@ -10,14 +10,14 @@ describe('пререндер новостей', () => {
   });
 
   it('fitTitle: не длиннее 65 знаков — сначала без бренда, потом по слову', () => {
-    expect(fitTitle('Короткая новость', 'Юг Акцент')).toBe('Короткая новость | Юг Акцент');
+    expect(fitTitle('Короткая новость', 'Южный акцент')).toBe('Короткая новость | Южный акцент');
     const mid = 'Ставки по семейной ипотеке в декабре: что изменилось для покупателей';
     expect(mid.length).toBeLessThanOrEqual(70);
-    const t = fitTitle(mid, 'Юг Акцент');
+    const t = fitTitle(mid, 'Южный акцент');
     expect(t.length).toBeLessThanOrEqual(65);
     expect(t.endsWith('…') || !t.includes('|')).toBe(true);
     const long = 'Очень длинный заголовок новости про новостройки Анапы и Новороссийска с подробностями';
-    const cut = fitTitle(long, 'Юг Акцент');
+    const cut = fitTitle(long, 'Южный акцент');
     expect(cut.length).toBeLessThanOrEqual(65);
     expect(cut.endsWith('…')).toBe(true);
   });

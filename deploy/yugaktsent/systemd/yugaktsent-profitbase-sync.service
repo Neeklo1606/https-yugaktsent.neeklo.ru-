@@ -1,5 +1,5 @@
 [Unit]
-Description=Юг Акцент — синхронизация фида Profitbase
+Description=Южный акцент — синхронизация фида Profitbase
 After=network-online.target yugaktsent-api.service
 Wants=network-online.target
 StartLimitIntervalSec=120

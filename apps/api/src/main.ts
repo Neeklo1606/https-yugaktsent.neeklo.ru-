@@ -49,7 +49,7 @@ async function bootstrap() {
   const swaggerEnabled = !isProduction || config.get<string>('SWAGGER_ENABLED') === '1';
   if (swaggerEnabled) {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('Юг Акцент API')
+      .setTitle('Южный акцент API')
       .setDescription('API агрегатора недвижимости')
       .setVersion('0.1.0')
       .addBearerAuth()

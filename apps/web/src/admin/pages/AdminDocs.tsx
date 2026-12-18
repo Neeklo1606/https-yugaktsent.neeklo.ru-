@@ -4,11 +4,11 @@ import { Copy, Check, BookOpen, RefreshCw } from 'lucide-react';
 const generateDocs = () => {
   const now = new Date().toLocaleString('ru-RU');
   
-  return `# Документация проекта «Юг Акцент»
+  return `# Документация проекта «Южный акцент»
 Обновлено: ${now}
 
 ## Обзор
-Юг Акцент — сайт агентства недвижимости Юга России. Веб-приложение на React + Vite + TypeScript + Tailwind CSS с shadcn/ui компонентами и framer-motion анимациями. Состояние управляется через Zustand.
+Южный акцент — сайт агентства недвижимости Юга России. Веб-приложение на React + Vite + TypeScript + Tailwind CSS с shadcn/ui компонентами и framer-motion анимациями. Состояние управляется через Zustand.
 
 ## Технологический стек
 - **Frontend**: React 18, TypeScript, Vite

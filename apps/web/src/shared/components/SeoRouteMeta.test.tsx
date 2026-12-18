@@ -15,7 +15,7 @@ vi.mock('@/redesign/hooks/useDefaultRegionId', () => ({
 }));
 vi.mock('@/redesign/hooks/useSiteBrand', async (orig) => {
   const actual = await orig<typeof import('@/redesign/hooks/useSiteBrand')>();
-  return { ...actual, useSiteBrand: () => ({ shortName: 'Юг Акцент' }) };
+  return { ...actual, useSiteBrand: () => ({ shortName: 'Южный акцент' }) };
 });
 
 import SeoRouteMeta, { isEntitySeoRoute } from './SeoRouteMeta';
@@ -57,7 +57,7 @@ describe('SeoRouteMeta и заголовки страниц сущностей',
     settingsMap = undefined;
     navigateRef = null;
     __resetEntitySeoOwnerForTests();
-    document.title = 'Заголовок от сервера | Юг Акцент';
+    document.title = 'Заголовок от сервера | Южный акцент';
   });
 
   it('распознаёт страницы сущностей', () => {
@@ -70,9 +70,9 @@ describe('SeoRouteMeta и заголовки страниц сущностей',
 
   it('квартира сохраняет свой заголовок после загрузки настроек сайта', () => {
     const view = renderApp('/apartment/6000');
-    expect(document.title).toBe('2-комн. квартира 58,7 м² в ЖК «На высоком берегу» | Юг Акцент');
+    expect(document.title).toBe('2-комн. квартира 58,7 м² в ЖК «На высоком берегу» | Южный акцент');
 
-    settingsMap = new Map([['site_name', 'Юг Акцент']]);
+    settingsMap = new Map([['site_name', 'Южный акцент']]);
     view.rerender(
       <MemoryRouter initialEntries={['/apartment/6000']}>
         <SeoRouteMeta />
@@ -85,23 +85,23 @@ describe('SeoRouteMeta и заголовки страниц сущностей',
       </MemoryRouter>,
     );
     expect(document.title).not.toContain('Карточка квартиры');
-    expect(document.title).toBe('2-комн. квартира 58,7 м² в ЖК «На высоком берегу» | Юг Акцент');
+    expect(document.title).toBe('2-комн. квартира 58,7 м² в ЖК «На высоком берегу» | Южный акцент');
   });
 
   it('при первой загрузке не подменяет серверный заголовок шаблонным, пока данные грузятся', () => {
     renderApp('/apartment/6000', false);
-    expect(document.title).toBe('Заголовок от сервера | Юг Акцент');
+    expect(document.title).toBe('Заголовок от сервера | Южный акцент');
   });
 
   it('ЖК (кириллический адрес) сохраняет название при переходе из каталога и догрузке настроек', () => {
     renderApp('/catalog');
     expect(document.title).not.toContain('ЖК «На высоком берегу»');
     act(() => navigateRef?.('/complex/%D0%BD%D0%B0-%D0%B2%D1%8B%D1%81%D0%BE%D0%BA%D0%BE%D0%BC-%D0%B1%D0%B5%D1%80%D0%B5%D0%B3%D1%83'));
-    expect(document.title).toBe('ЖК «На высоком берегу» | Юг Акцент');
+    expect(document.title).toBe('ЖК «На высоком берегу» | Южный акцент');
     expect(document.title).not.toContain('Страница жилого комплекса');
     // Догрузились настройки и сменился query — общий мета-компонент перезапускается
-    settingsMap = new Map([['site_name', 'Юг Акцент']]);
+    settingsMap = new Map([['site_name', 'Южный акцент']]);
     act(() => navigateRef?.('/complex/%D0%BD%D0%B0-%D0%B2%D1%8B%D1%81%D0%BE%D0%BA%D0%BE%D0%BC-%D0%B1%D0%B5%D1%80%D0%B5%D0%B3%D1%83?tab=plans'));
-    expect(document.title).toBe('ЖК «На высоком берегу» | Юг Акцент');
+    expect(document.title).toBe('ЖК «На высоком берегу» | Южный акцент');
   });
 });

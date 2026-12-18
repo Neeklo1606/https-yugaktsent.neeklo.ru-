@@ -1,5 +1,5 @@
 #!/bin/bash
-# Выкладка фронтенда Юг Акцент на общий сервер (без deploy-full.sh — он пересобирает всё на месте).
+# Выкладка фронтенда Южный акцент на общий сервер (без deploy-full.sh — он пересобирает всё на месте).
 # Собирает сайт и SSR локально с боевыми флагами, заливает в dist.new / dist-ssr.new, переносит
 # старые файлы ассетов (чтобы открытые вкладки не ловили 404 на чанках), меняет папки местами,
 # кладёт свежий spa-template.html и перегенерирует первый экран (пререндер) по данным API.
@@ -133,7 +133,7 @@ case "$VITE_PUBLIC_SITE_URL" in
 esac
 export VITE_PUBLIC_SITE_URL
 echo "→ Домен сборки: $VITE_PUBLIC_SITE_URL"
-export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-Юг Акцент}"
+export VITE_DEFAULT_BRAND="${VITE_DEFAULT_BRAND:-Южный акцент}"
 export VITE_DEFAULT_REGION_CODE="${VITE_DEFAULT_REGION_CODE:-anapa}"
 export VITE_IMAGE_PROXY=1 VITE_IMAGE_PROXY_LOCAL=1 VITE_ADMIN_DEMO_EDITING=1
 # Картинки со старого адреса (абсолютные ссылки в базе до миграции 2026-12-10-domain-move.sql) — тоже «свои»

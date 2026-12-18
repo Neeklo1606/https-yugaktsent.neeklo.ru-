@@ -1,4 +1,4 @@
-/** PM2 ecosystem for Юг Акцент (www.ugakcent.ru) — no TrendAgent feed worker. */
+/** PM2 ecosystem for Южный акцент (www.ugakcent.ru) — no TrendAgent feed worker. */
 const fs = require('fs');
 const path = require('path');
 

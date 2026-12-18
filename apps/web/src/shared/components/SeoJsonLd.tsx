@@ -3,13 +3,15 @@ import { useLocation } from 'react-router-dom';
 import { ORG_ALT_NAME, ORG_EMAIL, ORG_NAME, ORG_TAX_ID } from '@/shared/seo/org';
 import { DEFAULT_SOCIAL_URLS } from '@/shared/lib/social-links';
 
-const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'Юг Акцент';
+const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim() || 'Южный акцент';
 const SITE_URL =
   (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'https://www.ugakcent.ru';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
 
 const JSON_LD_ID = 'lg-seo-jsonld';
+/** Разметка FAQPage главной, вставляется scripts/prerender-seo.mjs */
+const HOME_FAQ_JSON_LD_ID = 'lg-home-faq-jsonld';
 
 function isNoindexPath(pathname: string): boolean {
   return (
@@ -130,6 +132,10 @@ export default function SeoJsonLd() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    // FAQ главной из пререндера — только на главной: при переходе на другую страницу убираем
+    const homeFaq = document.getElementById(HOME_FAQ_JSON_LD_ID);
+    if (homeFaq && homeFaq.dataset.path !== pathname) homeFaq.remove();
+
     if (isNoindexPath(pathname) || isEntityDetailPath(pathname)) {
       document.getElementById(JSON_LD_ID)?.remove();
       return;

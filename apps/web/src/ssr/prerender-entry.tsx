@@ -95,3 +95,5 @@ export async function render(url: string, passes = 4): Promise<PrerenderResult> 
 export { apartmentSeo, complexSeoText, complexJsonLd, homeJsonLd, roomsFromName, jsonLdScriptBody } from '@/shared/seo/structured-seo';
 export { DEFAULT_SOCIAL_URLS } from '@/shared/lib/social-links';
 export { imageSrcSet, proxiedImageUrl } from '@/redesign/lib/image-media';
+export { parseHomeFaq } from '@/redesign/lib/home-faq';
+export { faqJsonLd } from '@/redesign/lib/complex-content';

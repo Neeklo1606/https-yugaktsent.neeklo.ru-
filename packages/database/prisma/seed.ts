@@ -91,7 +91,7 @@ async function main() {
 
   // --- Site Settings ---
   const settings = [
-    { key: 'company_name', value: 'Юг Акцент', groupName: 'company', label: 'Название компании', fieldType: 'TEXT' as const, sortOrder: 0 },
+    { key: 'company_name', value: 'Южный акцент', groupName: 'company', label: 'Название компании', fieldType: 'TEXT' as const, sortOrder: 0 },
     { key: 'inn', value: '', groupName: 'company', label: 'ИНН', fieldType: 'TEXT' as const, sortOrder: 1 },
     { key: 'ogrn', value: '', groupName: 'company', label: 'ОГРН', fieldType: 'TEXT' as const, sortOrder: 2 },
     { key: 'copyright_year', value: '2026', groupName: 'company', label: 'Год в copyright', fieldType: 'TEXT' as const, sortOrder: 3 },
@@ -104,12 +104,12 @@ async function main() {
     { key: 'vk_url', value: 'https://vk.ru/ug_novostroyki', groupName: 'social', label: 'ВКонтакте', fieldType: 'URL' as const, sortOrder: 1 },
     { key: 'youtube_url', value: 'https://youtube.com/@ug.akcent', groupName: 'social', label: 'YouTube', fieldType: 'URL' as const, sortOrder: 2 },
     { key: 'ok_url', value: '', groupName: 'social', label: 'Одноклассники', fieldType: 'URL' as const, sortOrder: 3 },
-    { key: 'site_title', value: 'Юг Акцент — новостройки Анапы', groupName: 'seo', label: 'Title сайта', fieldType: 'TEXT' as const, sortOrder: 0 },
+    { key: 'site_title', value: 'Южный акцент — новостройки Анапы', groupName: 'seo', label: 'Title сайта', fieldType: 'TEXT' as const, sortOrder: 0 },
     { key: 'meta_description', value: '', groupName: 'seo', label: 'Meta Description', fieldType: 'TEXTAREA' as const, sortOrder: 1 },
     { key: 'og_image', value: '', groupName: 'seo', label: 'OG Image URL', fieldType: 'IMAGE' as const, sortOrder: 2 },
     { key: 'office_lat', value: '44.8956', groupName: 'map', label: 'Широта офиса', fieldType: 'TEXT' as const, sortOrder: 0 },
     { key: 'office_lng', value: '37.3163', groupName: 'map', label: 'Долгота офиса', fieldType: 'TEXT' as const, sortOrder: 1 },
-    { key: 'office_title', value: 'Офис «Юг Акцент»', groupName: 'map', label: 'Подпись на карте', fieldType: 'TEXT' as const, sortOrder: 2 },
+    { key: 'office_title', value: 'Офис «Южный акцент»', groupName: 'map', label: 'Подпись на карте', fieldType: 'TEXT' as const, sortOrder: 2 },
     // Главная: «Горячие предложения» и «Старт продаж» (редактируются в админке → Настройки сайта)
     { key: 'home_hot_title', value: 'Горячие предложения', groupName: 'homepage', label: 'Заголовок блока «Горячие предложения»', fieldType: 'TEXT' as const, sortOrder: 0 },
     { key: 'home_hot_per_page', value: '8', groupName: 'homepage', label: 'Сколько карточек в «Горячих предложениях»', fieldType: 'TEXT' as const, sortOrder: 1 },

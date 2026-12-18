@@ -18,7 +18,7 @@ import { FeedImportService } from './feed-import.service';
 import { FeedRecoveryService } from './feed-recovery.service';
 
 /**
- * Отчёты по фиду TrendAgent (about.json) — наследие базовой платформы. Юг Акцент берёт фиды
+ * Отчёты по фиду TrendAgent (about.json) — наследие базовой платформы. Южный акцент берёт фиды
  * застройщиков через profitbase-sync («Фиды и источники»), адрес TrendAgent не настроен —
  * вместо 500 после таймаута отвечаем понятным 503.
  */

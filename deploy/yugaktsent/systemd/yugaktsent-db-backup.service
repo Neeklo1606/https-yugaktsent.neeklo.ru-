@@ -1,5 +1,5 @@
 [Unit]
-Description=Юг Акцент — ежедневный дамп БД (копия вне сервера, если задан /etc/yugaktsent/backup.env)
+Description=Южный акцент — ежедневный дамп БД (копия вне сервера, если задан /etc/yugaktsent/backup.env)
 After=postgresql.service
 
 [Service]

@@ -1,6 +1,6 @@
 import type { ListingPresentationPayload } from './presentation.types';
 
-/** Фирменный зелёный «Юг Акцента»; раньше здесь был синий чужого бренда. */
+/** Фирменный зелёный «Южный акцента»; раньше здесь был синий чужого бренда. */
 export const PDF_BRAND_COLOR = '#174F44';
 export const PDF_GRAPHITE = '#1A1D21';
 export const PDF_TEXT_DARK = '#111827';
