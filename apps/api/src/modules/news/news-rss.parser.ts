@@ -58,6 +58,25 @@ function enclosureImage(item: Record<string, unknown>): string | null {
   return null;
 }
 
+/** Картинка из media:content / media:thumbnail (Яндекс-ленты, РБК и др.). */
+function mediaImage(item: Record<string, unknown>): string | null {
+  for (const key of ['media:content', 'media:thumbnail', 'media:group']) {
+    for (const node of asArray(item[key] as unknown)) {
+      if (!node || typeof node !== 'object') continue;
+      const o = node as Record<string, unknown>;
+      if (key === 'media:group') {
+        const inner = mediaImage(o);
+        if (inner) return inner;
+        continue;
+      }
+      const url = o['@_url'];
+      const medium = String(o['@_medium'] ?? o['@_type'] ?? '').toLowerCase();
+      if (typeof url === 'string' && /^https?:\/\//i.test(url) && (medium.startsWith('image') || /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(url))) return url;
+    }
+  }
+  return null;
+}
+
 function parseRfc822Like(s: string): Date | null {
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : d;
@@ -66,7 +85,7 @@ function parseRfc822Like(s: string): Date | null {
 function rssEncodedContent(item: Record<string, unknown>): string {
   const keys = Object.keys(item);
   for (const k of keys) {
-    if (k === 'content:encoded' || k.endsWith(':encoded')) {
+    if (k === 'content:encoded' || k.endsWith(':encoded') || k.endsWith(':full-text')) {
       return textContent(item[k]);
     }
   }
@@ -88,7 +107,7 @@ function extractRssItems(doc: Record<string, unknown>): ParsedNewsItem[] {
     const encoded = rssEncodedContent(item);
     let body = (encoded || desc || null) as string | null;
     if (body && body.length > MAX_BODY) body = body.slice(0, MAX_BODY);
-    const imageUrl = enclosureImage(item);
+    const imageUrl = enclosureImage(item) ?? mediaImage(item);
     let publishedAt: Date | null = null;
     if (typeof item.pubDate === 'string') publishedAt = parseRfc822Like(item.pubDate);
     if (!publishedAt && typeof item['dc:date'] === 'string') publishedAt = new Date(item['dc:date'] as string);

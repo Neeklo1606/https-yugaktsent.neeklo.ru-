@@ -5,16 +5,27 @@ export const DEFAULT_NEWS_SYSTEM_PROMPT = `Ты редактор новосте�
 Сделай текст читаемым и нейтральным.
 Верни только готовый текст без пояснений.`;
 
+/**
+ * Модели по провайдерам (декабрь 2026). Первая в списке — по умолчанию.
+ * OpenRouter — основной вариант: один ключ, оплата из РФ, доступ к моделям Google/OpenAI/Anthropic.
+ * Список OpenRouter можно обновить «вживую» кнопкой в админке (GET openrouter.ai/api/v1/models).
+ */
 export const AI_PROVIDER_MODELS: Record<string, string[]> = {
-  OPENAI: ['gpt-4.1-mini', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4o'],
   OPENROUTER: [
-    'google/gemini-2.0-flash-lite',
+    'google/gemini-2.5-flash',
+    'google/gemini-2.5-pro',
     'openai/gpt-4.1-mini',
-    'openai/gpt-4o-mini',
-    'anthropic/claude-3.5-haiku',
+    'openai/gpt-5-mini',
+    'anthropic/claude-sonnet-4.5',
+    'deepseek/deepseek-chat',
   ],
-  GEMINI: ['gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash'],
-  CLAUDE: ['claude-3-5-haiku-latest', 'claude-3-5-sonnet-latest'],
+  OPENAI: ['gpt-4.1-mini', 'gpt-5-mini', 'gpt-4.1', 'gpt-5'],
+  GEMINI: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+  CLAUDE: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+  /** YandexGPT (Yandex AI Studio): имя модели без префикса; адрес собирается как gpt://<каталог>/<модель>. */
+  YANDEXGPT: ['yandexgpt/latest', 'yandexgpt-lite/latest'],
+  /** GigaChat (Сбер). */
+  GIGACHAT: ['GigaChat-2', 'GigaChat-2-Pro', 'GigaChat-2-Max'],
 };
 
 /** DALL-E models for news cover generation (OpenAI Images API). */
