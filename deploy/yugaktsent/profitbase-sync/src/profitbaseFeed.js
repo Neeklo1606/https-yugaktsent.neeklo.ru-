@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { safeFetch } from "./safeFetch.js";
 import { parseDomclickXml, isDomclickXml } from "./domclickFeed.js";
 import { parseCianXml, isCianXml } from "./cianFeed.js";
+import { parseDomixXml, isDomixXml } from "./domixFeed.js";
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
 
@@ -174,8 +175,9 @@ export async function fetchProfitbaseFeed(feedUrl) {
   return parseFeedXml(xml);
 }
 
-/** Формат определяем по содержимому: ДомКлик, ЦИАН, Profitbase/JCAT (Яндекс) */
+/** Формат определяем по содержимому: ДомКлик, ЦИАН, Domix (ГК «Точно»), Profitbase/JCAT (Яндекс) */
 export function parseFeedXml(xml) {
+  if (isDomixXml(xml)) return parseDomixXml(xml);
   if (isDomclickXml(xml)) return parseDomclickXml(xml);
   if (isCianXml(xml)) return parseCianXml(xml);
   return parseProfitbaseXml(xml);
