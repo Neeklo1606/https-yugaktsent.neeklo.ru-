@@ -68,7 +68,9 @@ export function normalizeDomixOffer(offer) {
   const address = text(offer.location?.address);
   const images = asArray(offer.image)
     .map((img) => (typeof img === "string" ? { url: img.trim(), type: null } : { url: text(img), type: img["@_tag"] ?? img["@_type"] ?? null }))
-    .filter((img) => img.url);
+    // В фидах «Точно» встречается имя файла без адреса (barsa_4b_….png) — такие ссылки отбрасываем:
+    // квартира добавляется без планировки, а не падает всей записью.
+    .filter((img) => img.url && /^https?:\/\//i.test(img.url));
   const rooms = num(offer.rooms);
   const studio = /^(true|1|да|yes)$/i.test(String(text(offer.studio) ?? "").trim());
 

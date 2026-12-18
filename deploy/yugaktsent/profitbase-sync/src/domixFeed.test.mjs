@@ -24,6 +24,7 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
     <category>квартира</category>
     <location><address>Краснодарский край, г. Краснодар, ул. Мира</address></location>
     <price><value>5000000</value></price><area><value>30</value></area><rooms>1</rooms>
+    <image tag="plan">barsa_4b_etaj2_kv10_36.40-1.png</image>
     <project>ЖК Патрики</project><building><liter>Л3</liter></building>
   </offer>
 </realty-feed>`;
@@ -65,4 +66,12 @@ test("ошибка по лоту в статусе фида читается, а
   const t = lotErrorText({ externalId: "abc", error: "HTTP 400 планировка" }, 3);
   assert.equal(t, "Ошибок: 3. HTTP 400 планировка (лот abc)");
   assert.equal(lotErrorText("просто текст"), "просто текст");
+});
+
+test("Domix: планировка без адреса (только имя файла) отбрасывается, квартира остаётся", () => {
+  const offers = parseFeedXml(xml);
+  const a4 = offers.find((o) => o.externalId === "a-4");
+  assert.ok(a4);
+  assert.equal(a4.images.length, 0);
+  assert.equal(offers.find((o) => o.externalId === "a-1").images.length, 1);
 });
