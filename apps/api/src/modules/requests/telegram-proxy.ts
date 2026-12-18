@@ -50,8 +50,9 @@ export async function telegramRequestOptions(): Promise<https.RequestOptions> {
   const proxyUrl = telegramProxyUrl();
   if (!proxyUrl) return {};
   const socket = await openTelegramTunnel(proxyUrl);
+  // Без agent: только тогда https.request вызывает createConnection (с agent:false Node создаёт свой Agent).
   return {
-    agent: false,
+    agent: undefined,
     createConnection: () => tls.connect({ socket, servername: TG_HOST }),
   };
 }
