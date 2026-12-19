@@ -4,7 +4,8 @@
  */
 import { newsHtmlToPlain } from './news-form';
 
-export type CrosspostChannel = 'telegram' | 'max';
+export type CrosspostChannel = 'telegram' | 'max' | 'vk';
+export const CROSSPOST_CHANNELS: CrosspostChannel[] = ['telegram', 'max', 'vk'];
 
 export type ChannelState = { ok: boolean; at: string; error: string | null; sentAt: string | null };
 export type CrosspostSummary = Partial<Record<CrosspostChannel, ChannelState>>;
@@ -12,12 +13,15 @@ export type CrosspostSummary = Partial<Record<CrosspostChannel, ChannelState>>;
 export type CrosspostStatus = {
   telegram: { enabled: boolean; switchOn: boolean; tokenSet: boolean; ownToken: boolean; chatSet: boolean; chatValid: boolean };
   max: { enabled: boolean; switchOn: boolean; tokenSet: boolean; chatSet: boolean; chatValid: boolean };
+  vk: { enabled: boolean; switchOn: boolean; tokenSet: boolean; chatSet: boolean; chatValid: boolean };
   rssUrl: string;
+  zenRssUrl: string;
+  newsSitemapUrl: string;
 };
 
 export type CrosspostResult = { status: 'ok' | 'failed' | 'skipped' | 'already'; error?: string; withPhoto?: boolean };
 
-export const CHANNEL_NAMES: Record<CrosspostChannel, string> = { telegram: 'Telegram', max: 'MAX' };
+export const CHANNEL_NAMES: Record<CrosspostChannel, string> = { telegram: 'Telegram', max: 'MAX', vk: 'ВКонтакте' };
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
@@ -34,7 +38,7 @@ export function channelChip(ch: CrosspostChannel, st: ChannelState | undefined):
 export function crosspostResultText(res: Partial<Record<CrosspostChannel, CrosspostResult>>): { ok: boolean; text: string } {
   const parts: string[] = [];
   let ok = true;
-  for (const ch of ['telegram', 'max'] as CrosspostChannel[]) {
+  for (const ch of CROSSPOST_CHANNELS) {
     const r = res[ch];
     if (!r || (r.status === 'skipped' && !r.error)) continue;
     const name = CHANNEL_NAMES[ch];
@@ -46,7 +50,7 @@ export function crosspostResultText(res: Partial<Record<CrosspostChannel, Crossp
       parts.push(`${name}: ${r.error ?? 'ошибка'}`);
     } else if (r.status === 'skipped') parts.push(`${name}: не подключён`);
   }
-  if (!parts.length) return { ok: false, text: 'Ни один канал не подключён — настройте в «Ключах и подключениях»' };
+  if (!parts.length) return { ok: false, text: 'Ни один канал не подключён — подключите в «Автоматизации новостей»' };
   return { ok, text: parts.join(' · ') };
 }
 

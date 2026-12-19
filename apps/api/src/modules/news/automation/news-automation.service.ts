@@ -561,7 +561,8 @@ export class NewsAutomationService implements OnModuleInit, OnModuleDestroy {
           // Потеря цифр — не публикуем автоматически, оставляем на проверку
           const publish = config.mode === 'auto' && p.warnings.length === 0;
           const created = await this.createNews(
-            { ...candidate, sourceName: p.source.name },
+            // Фото источника без проверки человеком не публикуем: права на него у редакции источника
+            { ...candidate, sourceName: p.source.name, imageUrl: publish ? null : candidate.imageUrl },
             p.article,
             config,
             { publish, ai: p.ai, originalText: newsHtmlToPlain(candidate.body).slice(0, 50_000) || null },

@@ -4,7 +4,7 @@ import { DEFAULT_NEWS_AUTOMATION_CONFIG, NEWS_AUTOMATION_CONFIG_KEY } from './ne
 
 const now = new Date();
 const rss = `<rss><channel>
-<item><title>В Анапе сдали жилой комплекс на 600 квартир</title><link>https://src.ru/anapa</link><pubDate>${now.toUTCString()}</pubDate><description>${'Застройщик ввёл дом в эксплуатацию в Анапе. '.repeat(20)}</description></item>
+<item><title>В Анапе сдали жилой комплекс на 600 квартир</title><link>https://src.ru/anapa</link><enclosure url="https://src.ru/a.jpg" type="image/jpeg"/><pubDate>${now.toUTCString()}</pubDate><description>${'Застройщик ввёл дом в эксплуатацию в Анапе. '.repeat(20)}</description></item>
 <item><title>В Москве открыли каток</title><link>https://src.ru/katok</link><pubDate>${now.toUTCString()}</pubDate><description>Зима</description></item>
 <item><title>Уже есть на сайте: ипотека в Краснодаре</title><link>https://src.ru/old</link><pubDate>${now.toUTCString()}</pubDate><description>ипотека Краснодар</description></item>
 </channel></rss>`;
@@ -67,7 +67,7 @@ describe('NewsAutomationService.run', () => {
     const r = await svc.run('manual');
     expect(r).toMatchObject({ created: 1, published: 0, matched: 1 });
     expect(ai.complete).toHaveBeenCalledTimes(1);
-    expect(created[0]).toMatchObject({ isPublished: false, workflowStatus: 'REWRITTEN', sourceUrl: 'https://src.ru/anapa', source: 'Источник' });
+    expect(created[0]).toMatchObject({ isPublished: false, workflowStatus: 'REWRITTEN', sourceUrl: 'https://src.ru/anapa', source: 'Источник', imageUrl: 'https://src.ru/a.jpg' });
     expect(String(created[0].body)).toContain('Источник: <a href="https://src.ru/anapa"');
     expect(created[0].tags).toEqual(['новостройки', 'анапа']);
     expect(crosspost.dispatchAuto).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe('NewsAutomationService.run', () => {
     const { svc, created, crosspost } = make('auto');
     const r = await svc.run('manual');
     expect(r.published).toBe(1);
-    expect(created[0]).toMatchObject({ isPublished: true, workflowStatus: 'PUBLISHED' });
+    expect(created[0]).toMatchObject({ isPublished: true, workflowStatus: 'PUBLISHED', imageUrl: null });
     expect(crosspost.dispatchAuto).toHaveBeenCalledWith(1);
   });
 
