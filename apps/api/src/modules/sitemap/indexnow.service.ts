@@ -153,7 +153,9 @@ export class IndexNowService {
         ...(news.length ? ['/news'] : []),
       ];
       const result = paths.length ? await this.submit(paths, reason) : { sent: 0, skipped: 'nothing_changed' };
-      if (!result.skipped || result.skipped === 'nothing_changed') {
+      // Никто не принял (сеть, 4xx/5xx) — дату не двигаем: те же страницы уйдут при следующей синхронизации
+      const accepted = (result.responses ?? []).some((r) => typeof r.status === 'number' && r.status >= 200 && r.status < 300);
+      if (accepted || result.skipped === 'nothing_changed') {
         mkdirSync(dir, { recursive: true });
         writeFileSync(statePath, JSON.stringify({ lastSubmittedAt: startedAt.toISOString(), lastResult: result }, null, 2), 'utf8');
       }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -95,5 +95,13 @@ describe('IndexNow', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     const where = prisma.block.findMany.mock.calls.at(-1)?.[0] as { where: { updatedAt?: { gt: Date } } };
     expect(where.where.updatedAt?.gt).toBeInstanceOf(Date);
+  });
+
+  it('никто не принял — дату отправки не двигаем, страницы уйдут в следующий раз', async () => {
+    const fetchMock = vi.fn(async () => ({ status: 403 }) as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const { svc, dir } = make({ indexnow_enabled: 'true', indexnow_key: 'abcdef12' }, { blocks: [{ slug: 'барса' }], news: [] });
+    await svc.submitChanged('test');
+    expect(existsSync(join(dir, 'indexnow-state.json'))).toBe(false);
   });
 });
