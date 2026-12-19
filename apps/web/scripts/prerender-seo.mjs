@@ -391,7 +391,8 @@ async function loadBlockSlugs(apiBase, maxComplex) {
       seen.add(row.slug);
       slugs.push({
         slug: row.slug,
-        name: row.name || row.slug,
+        // Приставку «ЖК» тексты ставят сами — «ЖК «ЖК Хозяин Морей»» не нужно
+        name: String(row.name || row.slug).replace(/^ЖК\s+/i, ''),
         description: row.description || '',
         cover: row.images?.[0]?.url || null,
         city: row.region?.name || null,

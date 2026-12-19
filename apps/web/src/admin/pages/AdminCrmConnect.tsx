@@ -183,7 +183,7 @@ export default function AdminCrmConnect() {
   const failedTotal = status.data?.channels.reduce((n, c) => n + c.failed7d, 0) ?? 0;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-24">
+    <div className="mx-auto max-w-4xl space-y-6 p-4 pb-24 sm:p-6">
       <nav aria-label="Навигация" className="text-[13px] text-muted-foreground">
         <Link to="/admin" className="-mx-1 inline-flex min-h-8 items-center rounded px-1 hover:text-foreground">
           Обзор

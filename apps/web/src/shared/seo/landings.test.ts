@@ -53,6 +53,7 @@ describe('normalizeLandingBlock', () => {
     expect(blocks[0].deadlines).toEqual(['2027-04-01T00:00:00.000Z']);
     expect(normalizeLandingBlock({ slug: '../x', name: 'y' })).toBeNull();
     expect(normalizeLandingBlock(null)).toBeNull();
+    expect(normalizeLandingBlock({ slug: 'hm', name: 'ЖК Хозяин Морей' })?.name).toBe('Хозяин Морей');
   });
 });
 

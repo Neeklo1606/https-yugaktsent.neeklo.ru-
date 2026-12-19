@@ -86,7 +86,8 @@ export function normalizeLandingBlock(row: unknown): LandingBlock | null {
   if (!row || typeof row !== 'object') return null;
   const r = row as Record<string, unknown>;
   const slug = str(r.slug);
-  const name = str(r.name);
+  // В каталоге встречается «ЖК Хозяин Морей»: в текстах приставку ставим сами
+  const name = str(str(r.name)?.replace(/^ЖК\s+/i, ''));
   if (!slug || !name || slug.includes('/') || slug.includes('..')) return null;
   const region = (r.region ?? {}) as Record<string, unknown>;
   const content = (r.content ?? {}) as Record<string, unknown>;

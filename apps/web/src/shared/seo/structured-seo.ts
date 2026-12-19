@@ -397,14 +397,15 @@ export function complexSeoText(c: {
   description?: string | null;
   brand: string;
 }): { title: string; description: string } {
+  const name = c.name.replace(/^ЖК\s+/i, '');
   const where = cityIn(c.city);
-  const title = `ЖК «${c.name}»${where ? ` ${where}` : ''} — цены и планировки`;
+  const title = `ЖК «${name}»${where ? ` ${where}` : ''} — цены и планировки`;
   const from = num(c.priceFrom);
   const count = num(c.offerCount);
   const own = plain(c.description, 160);
   const description =
     own ||
-    `ЖК «${c.name}»${where ? ` ${where}` : ''}: ${count ? `${groupDigits(count)} ${flatsWord(count)} в продаже` : 'квартиры в продаже'}` +
+    `ЖК «${name}»${where ? ` ${where}` : ''}: ${count ? `${groupDigits(count)} ${flatsWord(count)} в продаже` : 'квартиры в продаже'}` +
       `${from ? ` от ${millions(from)}` : ''}. Планировки, шахматка и цены застройщика, бесплатная консультация ${c.brand}.`;
   return { title, description };
 }
