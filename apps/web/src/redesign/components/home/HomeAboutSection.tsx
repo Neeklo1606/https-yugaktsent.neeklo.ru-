@@ -11,16 +11,6 @@ import { prefetchHandlers } from '@/shared/lib/route-prefetch';
 import LazyYouTube from '@/shared/components/LazyYouTube';
 import { youTubeVideoId } from '@/shared/lib/youtube';
 
-/**
- * Что делаем — три шага сделки по порядку (поэтому и номера). Без цифр: годы, сделки и отзывы
- * появятся, только когда их подтвердит заказчик.
- */
-const PROOFS: { title: string; text: string }[] = [
-  { title: 'Документы', text: 'Проверяем документы застройщика до задатка' },
-  { title: 'Ипотека', text: 'Подбираем ипотеку: кредитный брокер в команде' },
-  { title: 'Сделка', text: 'Сопровождаем сделку до ключей' },
-];
-
 /** Ключ настройки сайта со ссылкой на ролик о компании */
 export const ABOUT_VIDEO_SETTING_KEY = 'about_youtube_url';
 
@@ -73,19 +63,6 @@ const HomeAboutSection = () => {
               <span className="font-semibold">{expert.fullName}</span> — {expert.summary.charAt(0).toLowerCase() + expert.summary.slice(1)}
             </blockquote>
           ) : null}
-
-          {/* Шаги — строками через тонкую линию: без иконок-галочек и плашек */}
-          <ol className="mt-7 grid max-w-[640px] border-t border-border sm:grid-cols-3 sm:gap-6 sm:border-t-0">
-            {PROOFS.map((p, i) => (
-              <li key={p.title} className="flex gap-3 border-b border-border py-3 sm:block sm:border-b-0 sm:border-t sm:pb-0 sm:pt-3">
-                <span className="w-5 shrink-0 text-[14px] font-medium tabular-nums text-primary sm:block">{i + 1}</span>
-                <span className="min-w-0">
-                  <span className="block text-[15px] font-semibold text-foreground sm:mt-1">{p.title}</span>
-                  <span className="mt-0.5 block text-[14px] leading-snug text-muted-foreground">{p.text}</span>
-                </span>
-              </li>
-            ))}
-          </ol>
 
           <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {expert ? (

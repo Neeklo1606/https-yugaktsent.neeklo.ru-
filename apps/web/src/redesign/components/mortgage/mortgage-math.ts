@@ -129,3 +129,33 @@ export function parseMortgageBanks(raw: string | undefined): MortgageBank[] {
 export function formatRate(rate: number): string {
   return `${rate.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}\u00a0%`;
 }
+
+/**
+ * Ориентир по доходу: банки обычно одобряют, если платёж по кредиту — не больше половины
+ * дохода семьи (показатель долговой нагрузки). Это подсказка, а не условие конкретного банка.
+ */
+export const MORTGAGE_PAYMENT_TO_INCOME = 0.5;
+
+/** Доход семьи в месяц, при котором платёж укладывается в половину дохода; 0 — кредит не нужен. */
+export function requiredMonthlyIncome(monthlyPayment: number): number {
+  const p = finite(monthlyPayment);
+  if (!(p > 0)) return 0;
+  return Math.ceil(p / MORTGAGE_PAYMENT_TO_INCOME / 1000) * 1000;
+}
+
+export type MortgageProgramKind = 'family' | 'it' | 'standard' | 'other';
+
+/** Вид программы по названию из настроек: «Семейная…», «IT…», «Базовая/Стандартная/Рыночная» */
+export function mortgageProgramKind(name: string): MortgageProgramKind {
+  if (/семейн/i.test(name)) return 'family';
+  if (/(^|[^a-zа-я])(it|айти)([^a-zа-я]|$)/i.test(name)) return 'it';
+  if (/базов|стандарт|рыночн/i.test(name)) return 'standard';
+  return 'other';
+}
+
+/** Программы по видам в порядке показа; пустые виды не возвращаются (кроме IT — см. калькулятор). */
+export function groupMortgagePrograms(programs: MortgageProgram[]): Record<MortgageProgramKind, MortgageProgram[]> {
+  const out: Record<MortgageProgramKind, MortgageProgram[]> = { family: [], it: [], standard: [], other: [] };
+  for (const p of programs) out[mortgageProgramKind(p.name)].push(p);
+  return out;
+}
