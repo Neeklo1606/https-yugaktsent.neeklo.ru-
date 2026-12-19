@@ -26,6 +26,8 @@ import MediaPickerDialog from '@/admin/components/MediaPickerDialog';
 import { adminErrorText } from '@/admin/lib/admin-error';
 import { newsHtmlToPlain, newsStatusView, plainToNewsHtml, seoLengthHint } from '@/admin/lib/news-form';
 import {
+  CHANNEL_NAMES,
+  CROSSPOST_CHANNELS,
   channelChip,
   copyToClipboard,
   crosspostResultText,
@@ -107,7 +109,7 @@ export default function NewsManager() {
     queryFn: () => apiGet<CrosspostStatus>('/admin/news/crosspost/status'),
     staleTime: 60_000,
   });
-  const enabledChannels = (['telegram', 'max'] as CrosspostChannel[]).filter((ch) => cpStatus?.[ch]?.enabled);
+  const enabledChannels = CROSSPOST_CHANNELS.filter((ch) => cpStatus?.[ch]?.enabled);
 
   const sendToChannels = useMutation({
     mutationFn: ({ row, force }: { row: NewsRow; force: boolean }) =>
@@ -134,7 +136,7 @@ export default function NewsManager() {
         description: row.isPublished
           ? 'Она осталась в админке как черновик.'
           : enabledChannels.length
-            ? `Она уже видна в разделе «Новости» и уходит в ${enabledChannels.map((c) => (c === 'max' ? 'MAX' : 'Telegram')).join(' и ')}.`
+            ? `Она уже видна в разделе «Новости» и уходит в ${enabledChannels.map((c) => CHANNEL_NAMES[c]).join(', ')}.`
             : 'Она уже видна в разделе «Новости».',
       });
       invalidate();
@@ -178,8 +180,9 @@ export default function NewsManager() {
           <span className="font-medium text-foreground">Опубликованные новости уходят в каналы:</span>
           <span>Telegram — {cpStatus.telegram.enabled ? 'включено' : 'выключено'}</span>
           <span>MAX — {cpStatus.max.enabled ? 'включено' : 'выключено'}</span>
+          <span>ВКонтакте — {cpStatus.vk.enabled ? 'включено' : 'выключено'}</span>
           <span>Дзен — вручную или по RSS</span>
-          <Link to="/admin/integrations" className="ml-auto font-medium text-primary hover:underline">
+          <Link to="/admin/news/automation" className="ml-auto font-medium text-primary hover:underline">
             Настроить →
           </Link>
         </p>
@@ -252,7 +255,7 @@ export default function NewsManager() {
                     </p>
                     {row.isPublished
                       ? (() => {
-                          const shown = (['telegram', 'max'] as CrosspostChannel[]).filter((ch) => enabledChannels.includes(ch) || row.crosspost?.[ch]);
+                          const shown = CROSSPOST_CHANNELS.filter((ch) => enabledChannels.includes(ch) || row.crosspost?.[ch]);
                           if (!shown.length) return null;
                           return (
                             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -297,7 +300,7 @@ export default function NewsManager() {
                           <button
                             type="button"
                             disabled={sendToChannels.isPending}
-                            title={allSent ? 'Новость уже есть в каналах — отправить ещё раз' : 'Отправить в Telegram/MAX'}
+                            title={allSent ? 'Новость уже есть в каналах — отправить ещё раз' : 'Отправить во включённые каналы'}
                             onClick={() => {
                               if (allSent && !window.confirm('Новость уже отправлена в каналы. Отправить ещё раз? В канале появится второй пост.')) return;
                               sendToChannels.mutate({ row, force: allSent });

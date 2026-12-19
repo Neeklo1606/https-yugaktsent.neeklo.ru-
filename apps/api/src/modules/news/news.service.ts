@@ -312,7 +312,8 @@ export class NewsService implements OnModuleInit {
   }
 
   /**
-   * Импорт из RSS/Atom: новые записи по `sourceUrl`, без дублей.
+   * Импорт из RSS/Atom: новые записи по `sourceUrl`, без дублей — черновиками (статус NEW).
+   * Отбор по теме и переписывание — в мастере «Новости: автоматизация».
    * URL — из тела запроса или настройки `home_news_rss_url` (группа «Главная» в админке).
    */
   async syncFromRss(urlOverride?: string | null) {
@@ -373,8 +374,12 @@ export class NewsService implements OnModuleInit {
             imageUrl: item.imageUrl,
             source: 'RSS',
             sourceUrl: item.sourceUrl,
-            isPublished: true,
-            publishedAt: item.publishedAt ?? new Date(),
+            originalText: item.body,
+            // Чужой текст как есть на сайт не выкладываем (дубль для поисковиков и вопрос авторских прав):
+            // запись ждёт переписывания нейросетью и проверки редактором.
+            isPublished: false,
+            workflowStatus: 'NEW',
+            publishedAt: item.publishedAt ?? null,
           },
         });
         imported += 1;

@@ -87,6 +87,7 @@ const AdminManualHouse = lazyWithReload('AdminManualHouse', () => import("./admi
 const AdminManualLand = lazyWithReload('AdminManualLand', () => import("./admin/pages/AdminManualLand"));
 const AdminManualCommercial = lazyWithReload('AdminManualCommercial', () => import("./admin/pages/AdminManualCommercial"));
 const AdminManualParking = lazyWithReload('AdminManualParking', () => import("./admin/pages/AdminManualParking"));
+const AdminNewsAutomation = lazyWithReload('AdminNewsAutomation', () => import("./admin/pages/AdminNewsAutomation"));
 const AdminNews = lazyWithReload('AdminNews', () => import("./admin/pages/AdminNews"));
 const AdminRegions = lazyWithReload('AdminRegions', () => import("./admin/pages/AdminRegions"));
 const AdminHomepage = lazyWithReload('AdminHomepage', () => import("./admin/pages/AdminHomepage"));
@@ -235,6 +236,7 @@ const AppRoutes = () => (
       {/* Импорт TrendAgent не используется: фиды ЖК — в «Фиды и источники» */}
       <Route path="feed-import" element={<Navigate to="/admin/data-sources" replace />} />
       <Route path="feed-links" element={<Navigate to="/admin/data-sources" replace />} />
+      <Route path="news/automation" element={<RequireAuth roles={['admin']}><AdminNewsAutomation /></RequireAuth>} />
       <Route path="news" element={<RequireAuth roles={['admin', 'editor']}><AdminNews /></RequireAuth>} />
       <Route path="regions" element={<RequireAuth roles={['admin', 'editor']}><AdminRegions /></RequireAuth>} />
       <Route path="reference" element={<RequireAuth roles={['admin', 'editor']}><AdminReference /></RequireAuth>} />

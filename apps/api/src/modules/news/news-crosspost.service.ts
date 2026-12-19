@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { News } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { FetchLike } from '../requests/lead-channels';
+import { HttpChannelError, maxApiBase, type FetchLike } from '../requests/lead-channels';
 import { makeTelegramFetch } from '../requests/telegram-proxy';
 import {
   CROSSPOST_CHANNELS,
@@ -30,13 +30,24 @@ import {
   telegramToken,
   type CrosspostChannel,
   type NewsCrosspostSettings,
+  vkCrosspostEnabled,
+  vkGroupRef,
 } from './news-crosspost.util';
+import { buildNewsSitemap, buildZenRss, type FeedNewsItem } from './news-feeds.util';
+import { resolveVkGroup, sendVkNewsPost, vkErrorRu } from './news-vk.util';
+import { buildVkPostText, fallbackChannelTexts, type ChannelTexts } from './automation/news-channel-posts';
+
+/** Готовит тексты под каналы (нейросетью). Регистрирует сервис автоматизации; без него — анонс без нейросети. */
+export type ChannelTextAdapter = (news: { id: number; title: string; summary: string; tags: string[] }) => Promise<ChannelTexts | null>;
+
+const allSkipped = (): Record<CrosspostChannel, CrosspostResult> =>
+  Object.fromEntries(CROSSPOST_CHANNELS.map((c) => [c, { status: 'skipped' as const }])) as Record<CrosspostChannel, CrosspostResult>;
 
 export type CrosspostResult = { status: 'ok' | 'failed' | 'skipped' | 'already'; error?: string; withPhoto?: boolean };
 
 /**
- * Публикация новостей в Telegram-канал и канал MAX + RSS-лента для Дзена.
- * Журнал отправок — таблица news_publish_logs (target = telegram | max), отдельная миграция не нужна.
+ * Публикация новостей в Telegram-канал, канал MAX и на стену сообщества ВКонтакте + RSS-ленты для Дзена.
+ * Журнал отправок — таблица news_publish_logs (target = telegram | max | vk), отдельная миграция не нужна.
  * Ошибки отправки никогда не ломают публикацию новости на сайте.
  */
 @Injectable()
@@ -47,6 +58,11 @@ export class NewsCrosspostService {
   fetchImpl: FetchLike = makeTelegramFetch();
   /** Защита от двойной отправки, если «Опубликовать» нажали дважды подряд. */
   private readonly inFlight = new Set<string>();
+  private textAdapter: ChannelTextAdapter | null = null;
+
+  registerTextAdapter(fn: ChannelTextAdapter | null): void {
+    this.textAdapter = fn;
+  }
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -62,8 +78,21 @@ export class NewsCrosspostService {
     return `${this.siteUrl}/api/v1/news/rss.xml`;
   }
 
+  get zenRssUrl(): string {
+    return `${this.siteUrl}/api/v1/news/zen.rss`;
+  }
+
+  get newsSitemapUrl(): string {
+    return `${this.siteUrl}/api/v1/news/sitemap.xml`;
+  }
+
   async status() {
-    return { ...crosspostStatus(await this.loadSettings()), rssUrl: this.rssUrl };
+    return {
+      ...crosspostStatus(await this.loadSettings()),
+      rssUrl: this.rssUrl,
+      zenRssUrl: this.zenRssUrl,
+      newsSitemapUrl: this.newsSitemapUrl,
+    };
   }
 
   /** После публикации: отправить во включённые каналы, не задерживая ответ админке. Не бросает исключений. */
@@ -82,11 +111,11 @@ export class NewsCrosspostService {
       include: { telegramChannel: { select: { channelRef: true } } },
     });
     if (!news) {
-      if (opts.auto) return { telegram: { status: 'skipped' }, max: { status: 'skipped' } };
+      if (opts.auto) return allSkipped();
       throw new NotFoundException(`Новость ${newsId} не найдена`);
     }
     if (!news.isPublished) {
-      if (opts.auto) return { telegram: { status: 'skipped' }, max: { status: 'skipped' } };
+      if (opts.auto) return allSkipped();
       throw new BadRequestException('Сначала опубликуйте новость на сайте');
     }
     const s = await this.loadSettings();
@@ -97,7 +126,20 @@ export class NewsCrosspostService {
     const wanted = opts.channels?.length ? opts.channels : CROSSPOST_CHANNELS;
     const cover = await this.coverUrl(news);
     const url = newsPublicUrl(this.siteUrl, news.slug);
-    const input = { title: news.title, summary: newsSummary(news), url };
+    const summary = newsSummary(news);
+    let texts: ChannelTexts | null = null;
+    const getTexts = async (): Promise<ChannelTexts> => {
+      if (texts) return texts;
+      if (this.textAdapter) {
+        try {
+          texts = await this.textAdapter({ id: news.id, title: news.title, summary, tags: news.tags ?? [] });
+        } catch (e) {
+          this.logger.warn(`News ${newsId}: тексты для каналов без нейросети (${e instanceof Error ? e.message.slice(0, 120) : 'error'})`);
+        }
+      }
+      texts ??= fallbackChannelTexts(summary, news.tags ?? []);
+      return texts;
+    };
 
     const out = {} as Record<CrosspostChannel, CrosspostResult>;
     for (const ch of CROSSPOST_CHANNELS) {
@@ -105,7 +147,7 @@ export class NewsCrosspostService {
         out[ch] = { status: 'skipped' };
         continue;
       }
-      const enabled = ch === 'telegram' ? telegramCrosspostEnabled(s) : maxCrosspostEnabled(s);
+      const enabled = ch === 'telegram' ? telegramCrosspostEnabled(s) : ch === 'max' ? maxCrosspostEnabled(s) : vkCrosspostEnabled(s);
       if (!enabled) {
         out[ch] = { status: 'skipped', error: 'Канал не подключён в «Ключах и подключениях»' };
         continue;
@@ -135,7 +177,7 @@ export class NewsCrosspostService {
           out[ch] = { status: 'already' };
           continue;
         }
-        out[ch] = await this.sendOne(ch, s, input, cover, newsId);
+        out[ch] = await this.sendOne(ch, s, { title: news.title, url, texts: await getTexts() }, cover, newsId);
       } finally {
         this.inFlight.delete(lock);
       }
@@ -146,24 +188,28 @@ export class NewsCrosspostService {
   private async sendOne(
     ch: CrosspostChannel,
     s: NewsCrosspostSettings,
-    input: { title: string; summary: string; url: string | null },
+    input: { title: string; url: string | null; texts: ChannelTexts },
     cover: string | null,
     newsId: number,
   ): Promise<CrosspostResult> {
-    const token = ch === 'telegram' ? telegramToken(s) : String(s.max_bot_token ?? '').trim();
+    const token = ch === 'telegram' ? telegramToken(s) : ch === 'max' ? String(s.max_bot_token ?? '').trim() : String(s.news_crosspost_vk_token ?? '').trim();
+    const post = { title: input.title, summary: input.texts.short, url: input.url, hashtags: input.texts.hashtags };
     try {
       let withPhoto: boolean;
       if (ch === 'telegram') {
         const chatId = normalizeTelegramChatId(s.news_crosspost_tg_chat_id)!;
-        ({ withPhoto } = await sendTelegramNewsPost(token, chatId, { html: buildNewsPostHtml(input), photoUrl: cover }, this.fetchImpl));
-      } else {
+        ({ withPhoto } = await sendTelegramNewsPost(token, chatId, { html: buildNewsPostHtml(post), photoUrl: cover }, this.fetchImpl));
+      } else if (ch === 'max') {
         const chatId = normalizeMaxChatId(s.news_crosspost_max_chat_id)!;
-        ({ withPhoto } = await sendMaxNewsPost(token, chatId, { html: buildNewsPostHtml(input, MAX_POST_LIMIT), photoUrl: cover }, this.fetchImpl));
+        ({ withPhoto } = await sendMaxNewsPost(token, chatId, { html: buildNewsPostHtml(post, MAX_POST_LIMIT), photoUrl: cover }, this.fetchImpl));
+      } else {
+        const text = buildVkPostText({ title: input.title, text: input.texts.long, hashtags: input.texts.hashtags, url: input.url });
+        ({ withPhoto } = await sendVkNewsPost(token, vkGroupRef(s)!, { text, url: input.url, photoUrl: cover }, this.fetchImpl));
       }
       await this.writeLog(newsId, ch, true, null);
       return { status: 'ok', withPhoto };
     } catch (e) {
-      const ru = scrubSecret(ch === 'telegram' ? telegramErrorRu(e) : maxErrorRu(e), token);
+      const ru = scrubSecret(ch === 'telegram' ? telegramErrorRu(e) : ch === 'max' ? maxErrorRu(e) : vkErrorRu(e), token);
       this.logger.warn(`News ${newsId} → ${ch}: ${ru}`);
       await this.writeLog(newsId, ch, false, ru);
       return { status: 'failed', error: ru };
@@ -235,6 +281,42 @@ export class NewsCrosspostService {
     }
   }
 
+  /** Проверка ВКонтакте без публикации: ключ рабочий, сообщество найдено. */
+  async checkVk(): Promise<{ ok: boolean; bot?: string; error?: string }> {
+    const s = await this.loadSettings();
+    const token = String(s.news_crosspost_vk_token ?? '').trim();
+    const ref = vkGroupRef(s);
+    if (!token) return { ok: false, error: 'Не задан ключ доступа сообщества' };
+    if (!ref) return { ok: false, error: 'Не задано сообщество (ссылка vk.com/… или ID)' };
+    try {
+      const g = await resolveVkGroup(token, ref, this.fetchImpl);
+      return { ok: true, bot: `Сообщество «${g.name}» (id ${g.id})` };
+    } catch (e) {
+      return { ok: false, error: scrubSecret(vkErrorRu(e), token) };
+    }
+  }
+
+  /** Проверка MAX без публикации: бот отвечает и состоит в канале. */
+  async checkMax(): Promise<{ ok: boolean; bot?: string; error?: string }> {
+    const s = await this.loadSettings();
+    const token = String(s.max_bot_token ?? '').trim();
+    const chatId = normalizeMaxChatId(s.news_crosspost_max_chat_id);
+    if (!token) return { ok: false, error: 'Не задан токен бота MAX (бот заявок)' };
+    if (!chatId) return { ok: false, error: 'Не задан chat_id канала (число, у каналов отрицательное)' };
+    try {
+      const res = await this.fetchImpl(`${maxApiBase()}/chats/${encodeURIComponent(chatId)}`, {
+        headers: { Authorization: token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new HttpChannelError(`HTTP ${res.status}`, res.status);
+      const chat = (await res.json().catch(() => null)) as { title?: string } | null;
+      return { ok: true, bot: `Канал «${chat?.title || chatId}»` };
+    } catch (e) {
+      return { ok: false, error: scrubSecret(maxErrorRu(e), token) };
+    }
+  }
+
   /** RSS 2.0: последние опубликованные новости (для Дзена и агрегаторов). */
   async rssXml(): Promise<string> {
     const rows = await this.prisma.news.findMany({
@@ -259,5 +341,42 @@ export class NewsCrosspostService {
       description: 'Новости агентства недвижимости «Южный акцент»: новостройки, ипотека, рынок жилья юга России',
       items: rows.map((r) => ({ ...r, imageUrl: firstMedia.get(r.id) ?? r.imageUrl })),
     });
+  }
+
+  /** Опубликованные новости с обложкой (первое фото из медиатеки, иначе imageUrl). */
+  private async publishedForFeeds(take: number): Promise<FeedNewsItem[]> {
+    const rows = await this.prisma.news.findMany({
+      where: { isPublished: true, deletedAt: null },
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      take,
+      select: { id: true, slug: true, title: true, body: true, seoDescription: true, imageUrl: true, publishedAt: true, createdAt: true, updatedAt: true, tags: true },
+    });
+    const media = rows.length
+      ? await this.prisma.mediaFile.findMany({
+          where: { entityType: 'NEWS', entityId: { in: rows.map((r) => r.id) } },
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          select: { entityId: true, url: true },
+        })
+      : [];
+    const firstMedia = new Map<number, string>();
+    for (const m of media) if (m.entityId != null && !firstMedia.has(m.entityId)) firstMedia.set(m.entityId, m.url);
+    return rows.map((r) => ({ ...r, imageUrl: firstMedia.get(r.id) ?? r.imageUrl }));
+  }
+
+  /** RSS в формате Дзена: полный текст, обложка, рубрика. asDraft — Дзен сохранит черновиками. */
+  async zenRssXml(asDraft = false): Promise<string> {
+    return buildZenRss({
+      siteUrl: this.siteUrl,
+      selfUrl: this.zenRssUrl,
+      title: 'Южный акцент — новости недвижимости Краснодарского края',
+      description: 'Новостройки, ипотека, ключевая ставка и рынок жилья Краснодара, Анапы, Новороссийска и Майкопа',
+      items: await this.publishedForFeeds(50),
+      asDraft,
+    });
+  }
+
+  /** Sitemap всех опубликованных новостей (для Яндекс.Вебмастера и Google Search Console). */
+  async newsSitemapXml(): Promise<string> {
+    return buildNewsSitemap({ siteUrl: this.siteUrl, publicationName: 'Южный акцент', items: await this.publishedForFeeds(5000) });
   }
 }

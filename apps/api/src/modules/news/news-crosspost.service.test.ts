@@ -39,7 +39,62 @@ describe('NewsCrosspostService', () => {
     const r = await svc.crosspost(1, { auto: true });
     expect(r.telegram.status).toBe('skipped');
     expect(r.max.status).toBe('skipped');
+    expect(r.vk.status).toBe('skipped');
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('ВКонтакте: пост на стену сообщества от имени сообщества, с хэштегами и ссылкой; ключ — в теле, не в адресе', async () => {
+    const calls: Array<{ url: string; body: string }> = [];
+    const { svc, logs } = make(
+      { news_crosspost_vk_enabled: '1', news_crosspost_vk_group_id: 'https://vk.com/club123', news_crosspost_vk_token: 'vk1.a.SECRET-VK' },
+      { news: { id: 1, slug: 'start', title: 'Старт продаж', body: '<p>Текст новости</p>', seoDescription: null, rewrittenText: null, imageUrl: null, isPublished: true, telegramChannel: null, tags: ['ипотека'] } },
+    );
+    svc.fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: String(init?.body ?? '') });
+      return new Response(JSON.stringify({ response: { post_id: 77 } }), { status: 200 });
+    });
+    const r = await svc.crosspost(1, { auto: true });
+    expect(r.vk.status).toBe('ok');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://api.vk.com/method/wall.post');
+    expect(calls[0].url).not.toContain('SECRET');
+    const body = new URLSearchParams(calls[0].body);
+    expect(body.get('owner_id')).toBe('-123');
+    expect(body.get('from_group')).toBe('1');
+    expect(body.get('message')).toContain('#ипотека #ЮжныйАкцент');
+    expect(body.get('message')).toContain('Подробнее на сайте: https://');
+    expect(logs[0]).toMatchObject({ target: 'vk', success: true });
+  });
+
+  it('ВКонтакте: неверный ключ — понятная ошибка в журнале, ключ не утекает', async () => {
+    const { svc, logs, warn } = make({ news_crosspost_vk_enabled: '1', news_crosspost_vk_group_id: '123', news_crosspost_vk_token: 'vk1.a.SECRET-VK' });
+    svc.fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: { error_code: 5, error_msg: 'User authorization failed: invalid access_token vk1.a.SECRET-VK' } }), { status: 200 }));
+    const r = await svc.crosspost(1, { auto: true });
+    expect(r.vk).toMatchObject({ status: 'failed', error: expect.stringMatching(/Ключ доступа/) });
+    expect(logs[0].errorMessage).not.toContain('SECRET');
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('SECRET');
+  });
+
+  it('тексты для каналов от нейросети используются, а её сбой не мешает отправке', async () => {
+    const { svc, fetchImpl } = make(TG_ON);
+    svc.registerTextAdapter(async () => ({ short: 'Короткий анонс от нейросети для канала, без лишних слов.', long: 'Длинный', hashtags: ['#ипотека', '#ЮжныйАкцент'], byAi: true }));
+    await svc.crosspost(1, { auto: true });
+    const sent = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(sent.text ?? sent.caption).toContain('Короткий анонс от нейросети');
+    expect(sent.text ?? sent.caption).toContain('#ипотека #ЮжныйАкцент');
+
+    const second = make(TG_ON);
+    second.svc.registerTextAdapter(async () => {
+      throw new Error('нейросеть недоступна');
+    });
+    expect((await second.svc.crosspost(1, { auto: true })).telegram.status).toBe('ok');
+  });
+
+  it('проверка ВКонтакте без публикации', async () => {
+    const { svc } = make({ news_crosspost_vk_group_id: 'ug_akcent', news_crosspost_vk_token: 'vk1.a.x' });
+    svc.fetchImpl = vi.fn(async () => new Response(JSON.stringify({ response: { groups: [{ id: 555, name: 'Южный акцент' }] } }), { status: 200 }));
+    expect(await svc.checkVk()).toEqual({ ok: true, bot: 'Сообщество «Южный акцент» (id 555)' });
+    expect(await make({}).svc.checkVk()).toMatchObject({ ok: false });
   });
 
   it('автоматически в тот же канал второй раз не шлёт, кнопка «ещё раз» (force) — шлёт', async () => {

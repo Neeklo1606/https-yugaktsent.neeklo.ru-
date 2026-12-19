@@ -9,6 +9,8 @@ import { NewsPipelineService } from './news-pipeline.service';
 import { NewsPipelineProcessor } from './news-pipeline.processor';
 import { NEWS_PIPELINE_QUEUE } from './news-pipeline.constants';
 import { NewsCrosspostService } from './news-crosspost.service';
+import { NewsAutomationService } from './automation/news-automation.service';
+import { NewsAutomationController } from './automation/news-automation.controller';
 
 @Module({
   imports: [
@@ -16,14 +18,16 @@ import { NewsCrosspostService } from './news-crosspost.service';
     BullModule.registerQueue({ name: NEWS_PIPELINE_QUEUE }),
     AiSettingsModule,
   ],
-  controllers: [NewsController, NewsAdminController],
+  // NewsAutomationController раньше NewsAdminController: иначе /admin/news/automation попадёт в /admin/news/:id
+  controllers: [NewsController, NewsAutomationController, NewsAdminController],
   providers: [
     NewsService,
     TelegramNewsQrAuthService,
     NewsPipelineService,
     NewsPipelineProcessor,
     NewsCrosspostService,
+    NewsAutomationService,
   ],
-  exports: [NewsService, NewsPipelineService, NewsCrosspostService],
+  exports: [NewsService, NewsPipelineService, NewsCrosspostService, NewsAutomationService],
 })
 export class NewsModule {}

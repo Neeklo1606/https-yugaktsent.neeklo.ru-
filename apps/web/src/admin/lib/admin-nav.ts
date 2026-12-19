@@ -1,4 +1,5 @@
 import {
+  Bot,
   BellRing,
   Building,
   Building2,
@@ -67,7 +68,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     title: 'Контент',
     items: [
-      { to: '/admin/news', label: 'Новости', icon: Newspaper, roles: ['admin', 'editor'] },
+      { to: '/admin/news', label: 'Новости', icon: Newspaper, roles: ['admin', 'editor'], end: true },
+      { to: '/admin/news/automation', label: 'Автоматизация новостей', icon: Bot, roles: ['admin'] },
       { to: '/admin/experts', label: 'Команда и эксперты', icon: UserCircle, roles: ['admin', 'editor'] },
       { to: '/admin/banners', label: 'Баннеры главной', icon: GalleryHorizontal, roles: ['admin', 'editor'] },
     ],
