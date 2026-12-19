@@ -10,6 +10,7 @@ export type HttpFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const UA = 'Mozilla/5.0 (compatible; YuzhnyAkcentNewsBot/1.0; +https://www.ugakcent.ru)';
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
 
 export class SourceFetchError extends Error {
   constructor(message: string) {
@@ -36,16 +37,26 @@ async function readLimited(res: Response): Promise<string> {
 }
 
 export async function fetchText(url: string, fetchImpl: HttpFetch, timeoutMs = 20_000): Promise<string> {
-  const safe = normalizeSourceUrl(url);
+  let safe = normalizeSourceUrl(url);
   if (!safe) throw new SourceFetchError('адрес не подходит (нужен публичный http/https)');
+  const signal = AbortSignal.timeout(timeoutMs);
   let res: Response;
   try {
-    res = await fetchImpl(safe, {
-      headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    for (let hop = 0; ; hop++) {
+      res = await fetchImpl(safe, {
+        headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5' },
+        redirect: 'manual',
+        signal,
+      });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+      if (!location) break;
+      // Каждый переход проверяем заново: источник не должен увести сервер на внутренний адрес
+      safe = URL.canParse(location, safe) ? normalizeSourceUrl(new URL(location, safe).toString()) : null;
+      if (!safe) throw new SourceFetchError('сайт перенаправляет на недопустимый адрес');
+      if (hop >= MAX_REDIRECTS) throw new SourceFetchError('слишком много перенаправлений');
+    }
   } catch (e) {
+    if (e instanceof SourceFetchError) throw e;
     const name = e instanceof Error ? e.name : '';
     throw new SourceFetchError(name === 'TimeoutError' || name === 'AbortError' ? 'сайт не ответил вовремя' : 'нет связи с сайтом');
   }

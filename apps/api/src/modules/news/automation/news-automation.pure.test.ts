@@ -183,6 +183,21 @@ describe('загрузка источников', () => {
     expect(called).toBe(false);
   });
 
+  it('переход на другой публичный адрес работает, на внутренний — нет', async () => {
+    const calls: string[] = [];
+    const hop = (to: string) => async (url: string) => {
+      calls.push(url);
+      return calls.length === 1
+        ? new Response(null, { status: 301, headers: { location: to } })
+        : new Response('<rss><channel></channel></rss>', { status: 200 });
+    };
+    await expect(fetchFeedItems('https://site.ru/rss', hop('/feed.xml'))).resolves.toEqual([]);
+    expect(calls).toEqual(['https://site.ru/rss', 'https://site.ru/feed.xml']);
+    calls.length = 0;
+    await expect(fetchFeedItems('https://site.ru/rss', hop('http://169.254.169.254/latest'))).rejects.toThrow(/недопустимый адрес/);
+    expect(calls).toHaveLength(1);
+  });
+
   it('текст статьи со страницы: абзацы из <article>, без меню и скриптов', () => {
     const long = 'Застройщик начал продажи квартир в новом жилом комплексе на окраине Краснодара.';
     const html = `<html><nav><p>${'Меню сайта и ссылки на разделы, которые не нужны в тексте.'}</p></nav><article><p>${long}</p><script>alert(1)</script><p>коротко</p><p>${long} Второй абзац.</p></article><footer><p>© Все права защищены, длинный текст подвала сайта</p></footer></html>`;
