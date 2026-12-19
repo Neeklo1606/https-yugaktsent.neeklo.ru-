@@ -92,7 +92,9 @@ export async function render(url: string, passes = 4): Promise<PrerenderResult> 
 }
 
 // Тексты и JSON-LD для HTML квартир/ЖК/главной — тот же код, что у приложения
-export { apartmentSeo, complexSeoText, complexJsonLd, homeJsonLd, roomsFromName, jsonLdScriptBody } from '@/shared/seo/structured-seo';
+export { apartmentSeo, complexSeoText, complexJsonLd, homeJsonLd, orgJsonLd, roomsFromName, jsonLdScriptBody } from '@/shared/seo/structured-seo';
+// Посадочные под поисковые кластеры — тот же код, что у страницы SeoLanding
+export { landingDefs, buildLanding, landingJsonLd, normalizeLandingBlock, rubShort, LANDING_CITIES } from '@/shared/seo/landings';
 export { DEFAULT_SOCIAL_URLS } from '@/shared/lib/social-links';
 export { imageSrcSet, proxiedImageUrl } from '@/redesign/lib/image-media';
 export { parseHomeFaq } from '@/redesign/lib/home-faq';

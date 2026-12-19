@@ -100,6 +100,8 @@ const AdminExpertEditor = lazyWithReload('AdminExpertEditor', () => import("./ad
 const EditorPage = lazyWithReload('EditorPage', () => import("./admin/components/editor/EditorPage"));
 
 const NotFound = lazyWithReload(() => import("./pages/NotFound"));
+// Посадочные под поисковые кластеры: город × комнаты × срок, участки, «Как мы работаем» (SEO/GEO 18.12)
+const SeoLanding = lazyWithReload(() => import("./pages/SeoLanding"));
 
 import { CRM_QUERY_DEFAULTS } from "@/admin/lib/crm-query-options";
 
@@ -173,6 +175,9 @@ const AppRoutes = () => (
     <Route path="/account/*" element={<Navigate to="/favorites" replace />} />
     <Route path="/contacts" element={<Contacts />} />
     <Route path="/about" element={<AboutCompany />} />
+    <Route path="/novostroyki/*" element={<SeoLanding />} />
+    <Route path="/uchastki/*" element={<SeoLanding />} />
+    <Route path="/kak-my-rabotaem" element={<SeoLanding />} />
     {/* Постоянный адрес визитки эксперта: на него ведут QR-коды, slug не менять */}
     <Route path="/experts/:slug" element={<ExpertPage />} />
     <Route path="/selection" element={<Navigate to="/catalog" replace />} />

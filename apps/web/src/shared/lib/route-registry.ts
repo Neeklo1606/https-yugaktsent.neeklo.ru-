@@ -31,6 +31,7 @@ export const LAZY_ROUTE_REGISTRY = [
   { id: 'AdminExportFeeds', path: '@/admin/pages/AdminExportFeeds' },
   { id: 'AdminThemeBuilder', path: '@/admin/pages/AdminThemeBuilder' },
   { id: 'NotFound', path: '@/pages/NotFound' },
+  { id: 'SeoLanding', path: '@/pages/SeoLanding' },
 ] as const;
 
 /** Hooks that must resolve at runtime — verified by import tests. */

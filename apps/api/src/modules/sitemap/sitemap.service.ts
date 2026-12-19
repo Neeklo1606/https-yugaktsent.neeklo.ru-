@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ListingKind, ListingStatus, ListingVisibility } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { IndexNowService } from './indexnow.service';
 import type {
   SitemapChunkMeta,
   SitemapGenerationReport,
@@ -30,6 +31,10 @@ export const STATIC_SITEMAP_PATHS = [
   '/mortgage',
   '/contacts',
   '/about',
+  // Посадочные (SEO/GEO 18.12): общие страницы есть всегда; города и срезы — в sitemap.xml пререндера
+  '/novostroyki',
+  '/uchastki',
+  '/kak-my-rabotaem',
   '/privacy',
   '/personal-data-consent',
   '/cookies',
@@ -43,6 +48,7 @@ export class SitemapService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    @Optional() private readonly indexNow?: IndexNowService,
   ) {}
 
   getSiteUrl(): string {
@@ -179,6 +185,8 @@ export class SitemapService {
     this.logger.log(
       `Sitemap generated: ${report.counts.total} URLs in ${report.durationMs}ms (${chunks.length} chunks)`,
     );
+    // После каждой синхронизации — изменённые ЖК и новости в IndexNow (если включено); не ждём ответа
+    void this.indexNow?.submitChanged(`sitemap_${reason}`);
     return report;
   }
 

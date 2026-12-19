@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useSiteSettings, settingOptional } from '@/redesign/hooks/useSiteSettings';
 import { ANALYTICS_CONSENT_EVENT, readAnalyticsConsent } from '@/shared/lib/analytics-consent';
 import { collectWebVitals } from '@/shared/lib/web-vitals';
+import { goalForHref, reachGoal, setMetrikaCounter } from '@/shared/lib/metrika-goals';
 
 type Ym = ((id: number, method: string, ...args: unknown[]) => void) & { a?: unknown[]; l?: number };
 declare global {
@@ -35,6 +36,7 @@ export default function AnalyticsLoader() {
     if (!id || consent !== 'yes' || loaded.current || pathname.startsWith('/admin')) return;
     if (typeof window.ym === 'function') {
       loaded.current = true;
+      setMetrikaCounter(id);
       return;
     }
     const start = () => {
@@ -51,6 +53,7 @@ export default function AnalyticsLoader() {
       document.head.appendChild(s);
       window.ym(id, 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, defer: true });
       window.ym(id, 'hit', window.location.href, { referer: document.referrer });
+      setMetrikaCounter(id);
     };
     const idle = () =>
       'requestIdleCallback' in window
@@ -66,6 +69,18 @@ export default function AnalyticsLoader() {
     return collectWebVitals((v, page) => {
       if (typeof window.ym === 'function') window.ym(id, 'params', { webVitals: { [page]: v } });
     });
+  }, [id, consent]);
+
+  // Цели «звонок» и «мессенджер»: нажатие на ссылку tel: / t.me / max.ru … (только при согласии — см. reachGoal)
+  useEffect(() => {
+    if (!id || consent !== 'yes') return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]');
+      const goal = goalForHref(a?.getAttribute('href'));
+      if (goal) reachGoal(goal, { page: window.location.pathname });
+    };
+    document.addEventListener('click', onClick, { capture: true });
+    return () => document.removeEventListener('click', onClick, { capture: true });
   }, [id, consent]);
 
   // Переходы внутри приложения — отдельные просмотры (defer: true выключил авто-хит)

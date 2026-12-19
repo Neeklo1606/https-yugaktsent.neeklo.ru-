@@ -244,6 +244,28 @@ server {
     location = /aboutcompany { return 301 /about; }
     location = /policy { return 301 /privacy; }
 
+    # Посадочные SEO (18.12.2026): все страницы заранее собраны пререндером (dist/novostroyki/…/index.html).
+    # Нет файла — честный 404, а не spa.html (иначе мягкие 404 на /novostroyki/<что угодно>).
+    # Слэш в конце и /index.html — 301 на адрес без них (один URL на страницу).
+    location ~ "^/(novostroyki|uchastki|kak-my-rabotaem)(/.*)?/$" {
+        rewrite ^(.+?)/+$ $1 permanent;
+    }
+    location ~ "^/(novostroyki|uchastki|kak-my-rabotaem)(/[a-z0-9-]+)*/index\.html$" {
+        rewrite ^(.*)/index\.html$ $1 permanent;
+    }
+    location ~ "^/(novostroyki|uchastki|kak-my-rabotaem)(/[a-z0-9-]+)*$" {
+        root /var/www/yugaktsent-lg/apps/web/dist;
+        try_files $uri/index.html =404;
+        add_header Cache-Control "public, max-age=0, must-revalidate";
+        add_header Strict-Transport-Security $sec_hsts always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+    }
+
+    # llms-full.txt и файл ключа IndexNow (/<ключ>.txt) лежат в корне dist — отдаёт location / (try_files $uri)
+
     # Маршруты приложения (11.11.2026): пререндер → spa.html; неизвестный адрес → 404.html с кодом 404
     location ~ "^/(apartment|listing|complex|news|experts|presentation|admin|catalog|map|favorites|login|contacts|about|privacy|personal-data-consent|terms|cookies|mortgage|compare|account|selection|selections|agency|register|forgot-password|reset-password|profile)(/|$)" {
         root /var/www/yugaktsent-lg/apps/web/dist;

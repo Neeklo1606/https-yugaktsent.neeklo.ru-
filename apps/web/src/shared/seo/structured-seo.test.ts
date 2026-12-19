@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apartmentSeo, complexJsonLd, complexSeoText, homeJsonLd, roomsFromName } from './structured-seo';
+import { apartmentSeo, complexJsonLd, complexSeoText, homeJsonLd, parseOpeningHours, roomsFromName } from './structured-seo';
 
 const base = { siteUrl: 'https://yugaktsent.neeklo.ru/', brand: 'Южный акцент' };
 const sp = (s: string) => s.replace(/ /g, ' ');
@@ -29,7 +29,8 @@ describe('structured-seo', () => {
     expect(sp(r.description)).toContain('280 000 ₽/м²');
     expect(r.canonical).toBe('https://yugaktsent.neeklo.ru/apartment/6525');
     const graph = r.jsonLd['@graph'] as Record<string, unknown>[];
-    expect(graph.map((g) => g['@type'])).toEqual(['Apartment', 'Offer', 'BreadcrumbList']);
+    expect(graph.map((g) => g['@type'])).toEqual([['Apartment', 'Product'], 'Offer', 'BreadcrumbList']);
+    expect(graph[0].offers).toEqual({ '@id': 'https://yugaktsent.neeklo.ru/apartment/6525#offer' });
     expect(graph[1].price).toBe(10_906_000);
     const crumbs = (graph[2].itemListElement as { item: string }[]).map((i) => i.item);
     expect(crumbs[1]).toBe('https://yugaktsent.neeklo.ru/complex/%D0%BD%D0%B0-%D0%B2%D1%8B%D1%81%D0%BE%D0%BA%D0%BE%D0%BC-%D0%B1%D0%B5%D1%80%D0%B5%D0%B3%D1%83');
@@ -81,5 +82,32 @@ describe('structured-seo', () => {
     });
     // Юрлицо и бренд пишутся одинаково — второе имя не дублируем
     expect(org.alternateName).toBeUndefined();
+  });
+
+  it('ЖК — ApartmentComplex', () => {
+    const j = complexJsonLd({ ...base, slug: 'x', name: 'X', city: 'Анапа' });
+    expect((j['@graph'] as Record<string, unknown>[])[0]['@type']).toBe('ApartmentComplex');
+  });
+
+  it('организация: юрлицо, ОГРНИП, часы работы, весь регион', () => {
+    const org = (homeJsonLd({
+      ...base,
+      legalName: 'Южный акцент',
+      legalEntity: 'ИП Гончаров Владислав Артемович',
+      ogrn: '323237500069305',
+      workHours: 'Пн-Пт 9:00-18:00',
+      areaServed: ['Анапа', 'Майкоп'],
+    })['@graph'] as Record<string, unknown>[])[0];
+    expect(org.legalName).toBe('ИП Гончаров Владислав Артемович');
+    expect(org.identifier).toEqual({ '@type': 'PropertyValue', propertyID: 'ОГРНИП', value: '323237500069305' });
+    expect(org.openingHoursSpecification).toEqual([
+      { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '09:00', closes: '18:00' },
+    ]);
+    expect(JSON.stringify(org.areaServed)).toContain('Республика Адыгея');
+  });
+
+  it('часы работы: непонятный текст — без разметки', () => {
+    expect(parseOpeningHours('по договорённости')).toEqual([]);
+    expect(parseOpeningHours('Пн-Пт 9:00-18:00, Сб 10.00-15.00')).toHaveLength(2);
   });
 });

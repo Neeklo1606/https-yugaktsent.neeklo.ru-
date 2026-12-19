@@ -124,6 +124,7 @@ export function apartmentSeo(a: ApartmentSeoInput): SeoResult {
   const offer: Record<string, unknown> | null = price
     ? {
         '@type': 'Offer',
+        '@id': `${canonical}#offer`,
         price: Math.round(price),
         priceCurrency: 'RUB',
         availability: 'https://schema.org/InStock',
@@ -136,9 +137,12 @@ export function apartmentSeo(a: ApartmentSeoInput): SeoResult {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': 'Apartment',
+        // Apartment + Product: цена квартиры может попасть в сниппет (Offer — по ссылке ниже).
+        // Без цены Product не ставим: Google требует у Product предложение
+        '@type': offer ? ['Apartment', 'Product'] : 'Apartment',
         '@id': `${canonical}#apartment`,
         name: title,
+        ...(offer ? { offers: { '@id': `${canonical}#offer` } } : {}),
         description,
         url: canonical,
         ...(a.image ? { image: a.image } : {}),
@@ -147,7 +151,7 @@ export function apartmentSeo(a: ApartmentSeoInput): SeoResult {
         ...(floor ? { floorLevel: String(floor) } : {}),
         ...(city ? { address: { '@type': 'PostalAddress', addressLocality: city, addressCountry: 'RU' } } : {}),
         ...(complex && a.complexSlug
-          ? { containedInPlace: { '@type': 'Residence', name: `ЖК ${complex}`, url: `${base}/complex/${encodeURIComponent(a.complexSlug)}` } }
+          ? { containedInPlace: { '@type': 'ApartmentComplex', name: `ЖК ${complex}`, url: `${base}/complex/${encodeURIComponent(a.complexSlug)}` } }
           : {}),
       },
       ...(offer ? [{ ...offer, itemOffered: { '@id': `${canonical}#apartment` } }] : []),
@@ -186,7 +190,8 @@ export function complexJsonLd(c: ComplexSeoInput): Record<string, unknown> {
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': 'Residence',
+        // ApartmentComplex — подтип Residence
+        '@type': 'ApartmentComplex',
         '@id': `${url}#complex`,
         name: `ЖК ${c.name}`,
         url,
@@ -239,7 +244,88 @@ export type OrgSeoInput = {
   taxID?: string | null;
   /** Каналы компании (MAX, Telegram, YouTube, ВК, Дзен) */
   sameAs?: string[];
+  /** «ИП Гончаров Владислав Артемович» — юридическое лицо оператора */
+  legalEntity?: string | null;
+  /** ОГРНИП / ОГРН */
+  ogrn?: string | null;
+  /** Часы работы из настроек: «Пн-Пт 9:00-18:00» */
+  workHours?: string | null;
+  /** Другие написания названия — только для поиска (ORG_ALT_NAME) */
+  alternateNames?: string[];
 };
+
+const DAY_CODES: Record<string, string> = { пн: 'Monday', вт: 'Tuesday', ср: 'Wednesday', чт: 'Thursday', пт: 'Friday', сб: 'Saturday', вс: 'Sunday' };
+const DAY_ORDER = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+
+/**
+ * «Пн-Пт 9:00-18:00, Сб 10:00-15:00» → OpeningHoursSpecification. Непонятный текст — пустой массив
+ * (лучше без часов, чем с неверными).
+ */
+export function parseOpeningHours(raw: string | null | undefined): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const part of String(raw || '').toLowerCase().split(/[,;]/)) {
+    const m = /^\s*([а-я]{2})(?:\s*[-–—]\s*([а-я]{2}))?\s+(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\s*$/.exec(part);
+    if (!m) continue;
+    const from = DAY_ORDER.indexOf(m[1]);
+    const to = m[2] ? DAY_ORDER.indexOf(m[2]) : from;
+    if (from < 0 || to < from) continue;
+    const pad = (h: string, mm: string) => `${h.padStart(2, '0')}:${mm}`;
+    out.push({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: DAY_ORDER.slice(from, to + 1).map((d) => DAY_CODES[d]),
+      opens: pad(m[3], m[4]),
+      closes: pad(m[5], m[6]),
+    });
+  }
+  return out;
+}
+
+/** Организация (агентство) — один узел с @id `${site}/#org` на всех страницах */
+export function orgJsonLd(o: OrgSeoInput): Record<string, unknown> {
+  const base = trimSlash(o.siteUrl);
+  const hours = parseOpeningHours(o.workHours);
+  return {
+    '@type': 'RealEstateAgent',
+    '@id': `${base}/#org`,
+    name: o.legalName || o.brand,
+    ...(() => {
+      const alt = [...new Set([...(o.legalName && o.legalName !== o.brand ? [o.brand] : []), ...(o.alternateNames ?? [])])];
+      return alt.length ? { alternateName: alt.length === 1 ? alt[0] : alt } : {};
+    })(),
+    ...(o.legalEntity ? { legalName: o.legalEntity } : {}),
+    ...(o.taxID ? { taxID: o.taxID } : {}),
+    ...(o.ogrn ? { identifier: { '@type': 'PropertyValue', propertyID: o.ogrn.length === 15 ? 'ОГРНИП' : 'ОГРН', value: o.ogrn } } : {}),
+    ...(o.email ? { email: o.email } : {}),
+    ...(o.sameAs?.length ? { sameAs: o.sameAs } : {}),
+    url: `${base}/`,
+    // Файл og-default.jpg на сайте не существует (404 на проде 18.12) — логотип и картинка для соцсетей
+    logo: o.logo || `${base}/logo-yug-aktsent.png`,
+    image: `${base}/og-yugaktsent.jpg`,
+    ...(o.phone ? { telephone: o.phone } : {}),
+    ...(o.address || o.city
+      ? {
+          address: {
+            '@type': 'PostalAddress',
+            ...(o.address ? { streetAddress: o.address } : {}),
+            ...(o.city ? { addressLocality: o.city } : {}),
+            addressRegion: 'Краснодарский край',
+            addressCountry: 'RU',
+          },
+        }
+      : {}),
+    ...(hours.length ? { openingHoursSpecification: hours } : {}),
+    ...(o.areaServed?.length
+      ? {
+          areaServed: [
+            ...o.areaServed.map((name) => ({ '@type': 'City', name })),
+            { '@type': 'AdministrativeArea', name: 'Краснодарский край' },
+            { '@type': 'AdministrativeArea', name: 'Республика Адыгея' },
+          ],
+        }
+      : {}),
+    knowsAbout: ['новостройки', 'квартиры в новостройках', 'ипотека на новостройки', 'семейная ипотека', 'земельные участки'],
+  };
+}
 
 /** Главная: агентство + сайт с поиском. name — полное имя организации, brand — alternateName */
 export function homeJsonLd(o: OrgSeoInput): Record<string, unknown> {
@@ -247,35 +333,13 @@ export function homeJsonLd(o: OrgSeoInput): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@graph': [
-      {
-        '@type': 'RealEstateAgent',
-        '@id': `${base}/#org`,
-        name: o.legalName || o.brand,
-        ...(o.legalName && o.legalName !== o.brand ? { alternateName: o.brand } : {}),
-        ...(o.taxID ? { taxID: o.taxID } : {}),
-        ...(o.email ? { email: o.email } : {}),
-        ...(o.sameAs?.length ? { sameAs: o.sameAs } : {}),
-        url: `${base}/`,
-        logo: o.logo || `${base}/og-default.jpg`,
-        image: o.logo || `${base}/og-default.jpg`,
-        ...(o.phone ? { telephone: o.phone } : {}),
-        ...(o.address || o.city
-          ? {
-              address: {
-                '@type': 'PostalAddress',
-                ...(o.address ? { streetAddress: o.address } : {}),
-                ...(o.city ? { addressLocality: o.city } : {}),
-                addressCountry: 'RU',
-              },
-            }
-          : {}),
-        ...(o.areaServed?.length ? { areaServed: o.areaServed.map((name) => ({ '@type': 'City', name })) } : {}),
-      },
+      orgJsonLd(o),
       {
         '@type': 'WebSite',
         '@id': `${base}/#site`,
         name: o.brand,
         url: `${base}/`,
+        inLanguage: 'ru-RU',
         publisher: { '@id': `${base}/#org` },
         potentialAction: {
           '@type': 'SearchAction',
