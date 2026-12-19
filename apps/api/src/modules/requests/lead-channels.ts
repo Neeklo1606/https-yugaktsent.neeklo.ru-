@@ -24,15 +24,20 @@ export async function runLeadChannels(
   requestId: number,
   channels: LeadChannel[],
   logger: WarnLogger,
+  /** Для журнала отправок: вызывается по каждому включённому каналу (ошибка — уже без ПД). */
+  onResult?: (channel: string, result: Exclude<ChannelResult, 'skipped'>, error?: string) => void,
 ): Promise<Record<string, ChannelResult>> {
   const entries = await Promise.all(
     channels.map(async (ch): Promise<[string, ChannelResult]> => {
       try {
         if (!(await ch.enabled())) return [ch.name, 'skipped'];
         await ch.send();
+        onResult?.(ch.name, 'ok');
         return [ch.name, 'ok'];
       } catch (e) {
-        logger.warn(`Lead channel ${ch.name} failed for request ${requestId}: ${safeError(e)}`);
+        const err = safeError(e);
+        logger.warn(`Lead channel ${ch.name} failed for request ${requestId}: ${err}`);
+        onResult?.(ch.name, 'failed', err);
         return [ch.name, 'failed'];
       }
     }),

@@ -6,6 +6,7 @@ import {
   phoneUnavailableMessage,
 } from '@/redesign/lib/conversion-cta';
 import { conversionObsCtaClick } from '@/redesign/lib/conversion-observability';
+import { reachGoal } from '@/shared/lib/metrika-goals';
 
 type PhoneActionOpts = {
   context: ConsultationContext;
@@ -27,6 +28,7 @@ export function usePhoneAction() {
       if (context.sold) return;
 
       if (isAvailable && phoneHref) {
+        reachGoal('phone_click', { surface: context.surface });
         window.location.href = phoneHref;
         return;
       }

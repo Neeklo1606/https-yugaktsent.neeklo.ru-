@@ -472,3 +472,41 @@
     contain-intrinsic-size: auto 480px;
   }
 }
+
+/* ---------- Главная: карта городов, этапы сделки (12.2026) ---------- */
+/* Пульс выбранного города на схеме: только transform/opacity */
+@keyframes hc-pulse {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.hc-pulse {
+  animation: hc-pulse 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+/* Линия этапов сделки «прорисовывается», когда блок на экране */
+.deal-line {
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s;
+}
+.is-shown .deal-line {
+  transform: scaleX(1);
+}
+@media (max-width: 1023px) {
+  .deal-line {
+    transform: scaleY(0);
+    transform-origin: 50% 0;
+  }
+  .is-shown .deal-line {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-pulse {
+    animation: none;
+  }
+  .deal-line,
+  .is-shown .deal-line {
+    transform: none;
+    transition: none;
+  }
+}

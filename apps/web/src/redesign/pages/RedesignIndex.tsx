@@ -6,6 +6,8 @@ import QuickSearch from '@/redesign/components/home/QuickSearch';
 import PopularComplexesSection from '@/redesign/components/home/PopularComplexesSection';
 import HomeApartmentsSection from '@/redesign/components/home/HomeApartmentsSection';
 import HomeAboutSection from '@/redesign/components/home/HomeAboutSection';
+import HomeCitiesSection from '@/redesign/components/home/HomeCitiesSection';
+import HomeWhyUsSection from '@/redesign/components/home/HomeWhyUsSection';
 import CityQuiz from '@/redesign/components/home/CityQuiz';
 import HomeMortgageSection from '@/redesign/components/home/HomeMortgageSection';
 import HomeFaqSection from '@/redesign/components/home/HomeFaqSection';
@@ -70,8 +72,8 @@ const RedesignIndex = () => {
         <section className="container-page section-y" aria-hidden>
           <div className="mb-5 h-11 w-56 animate-pulse rounded-xl bg-muted lg:mb-7" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className={`h-[519px] animate-pulse rounded-card bg-muted lg:h-[504px] ${i > 0 ? 'hidden sm:block' : ''} ${i > 1 ? 'sm:hidden lg:block' : ''} ${i > 2 ? 'lg:hidden xl:block' : ''}`} />
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className={`h-[448px] animate-pulse rounded-card bg-muted sm:h-[483px] lg:h-[459px] ${i > 0 ? 'hidden sm:block' : ''} ${i > 1 ? 'sm:hidden lg:block' : ''}`} />
             ))}
           </div>
         </section>
@@ -80,9 +82,17 @@ const RedesignIndex = () => {
       )}
 
       {/* Ниже первых экранов — собираются по мере прокрутки (быстрее первая загрузка на телефоне) */}
+      {/* Города края на схеме: реальные ЖК, квартиры и цены по каждому городу (12.2026) */}
+      <DeferredSection minHeight={760}>
+        <HomeCitiesSection />
+      </DeferredSection>
       {/* Квартиры: указатель по комнатности + планировки — один блок вместо «Квартир в продаже» и «Купить квартиру» */}
       <DeferredSection minHeight={880}>
         <HomeApartmentsSection />
+      </DeferredSection>
+      {/* «Почему мы»: цифры только из каталога + этапы сделки (12.2026) */}
+      <DeferredSection minHeight={900}>
+        <HomeWhyUsSection />
       </DeferredSection>
       {/* Квиз «подбор города» — одной карточкой, ниже первых подборок (созвон 24.11) */}
       <DeferredSection minHeight={320}>

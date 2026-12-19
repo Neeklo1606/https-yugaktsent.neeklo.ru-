@@ -79,6 +79,35 @@ const marketSegmentOptions = [
   { value: 'SECONDARY', label: 'Вторичка' },
 ] as const;
 
+/** Категории земель по ЗК РФ (ст. 7) — те, что встречаются в продаже. */
+export const landCategoryOptions = [
+  { value: 'Земли населённых пунктов', label: 'Земли населённых пунктов' },
+  { value: 'Земли сельскохозяйственного назначения', label: 'Земли сельхозназначения' },
+  { value: 'Земли промышленности', label: 'Земли промышленности' },
+  { value: 'Земли особо охраняемых территорий', label: 'Особо охраняемые территории' },
+] as const;
+
+/** Самые частые ВРИ в объявлениях Краснодарского края. */
+export const permittedUseOptions = [
+  { value: 'ИЖС', label: 'ИЖС — индивидуальное жилищное строительство' },
+  { value: 'ЛПХ', label: 'ЛПХ — личное подсобное хозяйство' },
+  { value: 'СНТ', label: 'Садоводство (СНТ)' },
+  { value: 'ДНП', label: 'Дачное строительство (ДНП)' },
+  { value: 'Малоэтажная жилая застройка', label: 'Малоэтажная жилая застройка' },
+  { value: 'Многоэтажная жилая застройка', label: 'Многоэтажная жилая застройка' },
+  { value: 'Коммерция', label: 'Коммерция (магазины, офисы, сервис)' },
+  { value: 'Сельхоз', label: 'Сельхозпроизводство' },
+  { value: 'Промышленное назначение', label: 'Промышленность / склады' },
+] as const;
+
+/** Ключи булевых полей мастера ↔ значения в listing_land.communications. */
+export const LAND_COMMUNICATION_FIELDS = [
+  { field: 'commElectricity', value: 'electricity', label: 'электричество' },
+  { field: 'commGas', value: 'gas', label: 'газ' },
+  { field: 'commWater', value: 'water', label: 'вода' },
+  { field: 'commSewerage', value: 'sewerage', label: 'канализация' },
+] as const;
+
 const materialOptions = [
   { value: 'Панель', label: 'Панель' },
   { value: 'Кирпич', label: 'Кирпич' },
@@ -145,9 +174,13 @@ export const LISTING_FIELD_REGISTRY: Record<ListingWizardUiKind, ListingFieldDef
   ],
   LAND: [
     { key: 'areaSotki', label: 'Площадь участка, сот.', type: 'number', required: true, min: 0.01, group: 'land', colSpan: 2 },
-    { key: 'landCategory', label: 'Категория земли', type: 'text', group: 'land', colSpan: 2 },
-    { key: 'cadastralNumber', label: 'Кадастровый номер', type: 'text', group: 'land', colSpan: 2 },
-    { key: 'hasCommunications', label: 'Коммуникации', type: 'boolean', group: 'land' },
+    { key: 'landCategory', label: 'Категория земли', type: 'select', options: landCategoryOptions, group: 'land', colSpan: 2 },
+    { key: 'permittedUse', label: 'Вид разрешённого использования (ВРИ)', type: 'select', options: permittedUseOptions, group: 'land', colSpan: 2 },
+    { key: 'cadastralNumber', label: 'Кадастровый номер', type: 'text', placeholder: '23:43:0000000:123', group: 'land', colSpan: 2 },
+    { key: 'commElectricity', label: 'Электричество', type: 'boolean', group: 'land' },
+    { key: 'commGas', label: 'Газ', type: 'boolean', group: 'land' },
+    { key: 'commWater', label: 'Водопровод / скважина', type: 'boolean', group: 'land' },
+    { key: 'commSewerage', label: 'Канализация', type: 'boolean', group: 'land' },
   ],
   COMMERCIAL: [
     { key: 'commercialType', label: 'Тип помещения', type: 'select', options: commercialTypeOptions, group: 'commercial', colSpan: 2 },

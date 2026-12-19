@@ -1,4 +1,5 @@
 import {
+  Bot,
   BellRing,
   Building,
   Building2,
@@ -12,7 +13,9 @@ import {
   KeyRound,
   LayoutDashboard,
   Newspaper,
+  Send,
   Settings,
+  Share2,
   Sparkles,
   UserCircle,
   Users,
@@ -52,8 +55,11 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     ],
   },
   {
-    title: 'Источники данных',
-    items: [{ to: '/admin/data-sources', label: 'Фиды и источники', icon: Database, roles: ['admin', 'editor'] }],
+    title: 'Фиды и выгрузки',
+    items: [
+      { to: '/admin/data-sources', label: 'Фиды и источники', icon: Database, roles: ['admin', 'editor'] },
+      { to: '/admin/export-feeds', label: 'Выгрузка на площадки', icon: Share2, roles: ['admin', 'editor'] },
+    ],
   },
   {
     title: 'Заявки',
@@ -62,7 +68,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     title: 'Контент',
     items: [
-      { to: '/admin/news', label: 'Новости', icon: Newspaper, roles: ['admin', 'editor'] },
+      { to: '/admin/news', label: 'Новости', icon: Newspaper, roles: ['admin', 'editor'], end: true },
+      { to: '/admin/news/automation', label: 'Автоматизация новостей', icon: Bot, roles: ['admin'] },
       { to: '/admin/experts', label: 'Команда и эксперты', icon: UserCircle, roles: ['admin', 'editor'] },
       { to: '/admin/banners', label: 'Баннеры главной', icon: GalleryHorizontal, roles: ['admin', 'editor'] },
     ],
@@ -71,6 +78,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     title: 'Интеграции',
     items: [
+      { to: '/admin/crm-connect', label: 'CRM и уведомления', icon: Send, roles: ['admin'] },
       { to: '/admin/integrations', label: 'Ключи и подключения', icon: KeyRound, roles: ['admin'] },
       { to: '/admin/telegram-notify', label: 'Telegram-уведомления', icon: BellRing, roles: ['admin'] },
       { to: '/admin/settings/ai', label: 'Нейросети', icon: Sparkles, roles: ['admin'] },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Home, LayoutGrid, MapPin, Phone } from 'lucide-react';
 import FavoritesBadgeIcon from '@/redesign/components/FavoritesBadgeIcon';
+import MobileStickyCta from '@/redesign/components/MobileStickyCta';
 import { cn } from '@/lib/utils';
 import { isTabActive, isTypingTarget } from '@/redesign/lib/mobile-tab-bar';
 
@@ -76,6 +77,8 @@ const MobileTabBar = () => {
         (hidden || typing) && 'translate-y-[calc(100%+env(safe-area-inset-bottom,0px))]',
       )}
     >
+      {/* Плавающая «Подобрать квартиру / Позвонить» — на главной и в ипотеке; остаётся видна, когда меню уезжает вниз */}
+      <MobileStickyCta pathname={location.pathname} />
       <div className="grid h-[var(--mobile-nav-h)] grid-cols-5">
         {TABS.map(({ to, label, icon: Icon }) => {
           const active = isTabActive(to, location.pathname);

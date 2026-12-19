@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { reachGoal } from '@/shared/lib/metrika-goals';
 import { useQueryClient } from '@tanstack/react-query';
 import PrivacyConsent, { ConsentSubmitHint } from '@/shared/components/forms/PrivacyConsent';
 import { consentPayload, validatePrivacyConsent } from '@/shared/lib/privacy-consent';
@@ -115,6 +116,7 @@ const QuizSection = () => {
         ...readUtm(),
       });
       void queryClient.invalidateQueries({ queryKey: ['requests', 'me'] });
+      reachGoal('lead_submit', { source: 'quiz', type: 'SELECTION' });
       setSubmitted(true);
     } catch {
       setError('Не удалось отправить заявку. Попробуйте позже.');

@@ -9,6 +9,7 @@ import { CRM_CACHE_DASHBOARD, CRM_CACHE_OPERATIONAL } from '@/admin/lib/crm-cach
 import { useSmartPollInterval, useCrmPollMeta } from '@/admin/hooks/useSmartPollInterval';
 import { useAuth } from '@/shared/hooks/useAuth';
 import { adminAuthQueryOptions } from '@/shared/lib/admin-auth-query';
+import AdminTodayPanel from '@/admin/components/AdminTodayPanel';
 import DataQualityPanel from '@/admin/components/DataQualityPanel';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis, Bar, BarChart } from 'recharts';
@@ -108,6 +109,8 @@ export default function AdminDashboard() {
           </Link>
         ) : null}
       </div>
+
+      <AdminTodayPanel className="mb-6" />
 
       {/* Работает на публичных данных каталога — виден и там, где админ-API недоступен */}
       <DataQualityPanel variant="compact" className="mb-6" />

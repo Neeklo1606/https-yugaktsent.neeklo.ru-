@@ -36,6 +36,9 @@ export type ListingWizardDraft = {
   mainPhotoUrl: string;
   extraPhotoUrls: string[];
   planUrl: string;
+  /** Заголовок карточки; пусто — соберётся из параметров */
+  title: string;
+  description: string;
   seller: SellerForm;
 };
 
@@ -99,12 +102,23 @@ export function makeEmptyWizardDraft(): ListingWizardDraft {
       yearBuilt: '',
       hasGarage: false,
     },
-    land: { areaSotki: '', landCategory: '', cadastralNumber: '', hasCommunications: false },
+    land: {
+      areaSotki: '',
+      landCategory: '',
+      permittedUse: '',
+      cadastralNumber: '',
+      commElectricity: false,
+      commGas: false,
+      commWater: false,
+      commSewerage: false,
+    },
     commercial: { commercialType: '', area: '', floor: '', hasSeparateEntrance: false },
     parking: { parkingType: '', area: '', floor: '', number: '' },
     mainPhotoUrl: '',
     extraPhotoUrls: [],
     planUrl: '',
+    title: '',
+    description: '',
     seller: { ...emptySellerForm },
   };
 }
@@ -192,5 +206,7 @@ export function toValidationSlice(draft: ListingWizardDraft) {
     commercial: draft.commercial,
     parking: draft.parking,
     extraPhotoUrls: draft.extraPhotoUrls,
+    title: draft.title,
+    description: draft.description,
   };
 }

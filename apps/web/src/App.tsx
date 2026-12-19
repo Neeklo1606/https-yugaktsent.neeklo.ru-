@@ -57,6 +57,8 @@ const AdminAgentsListPage = lazyWithReload('AdminAgentsListPage', () => import("
 const AdminAgentEditPage = lazyWithReload('AdminAgentEditPage', () => import("./admin/pages/AdminAgentEditPage"));
 const AdminSettings = lazyWithReload('AdminSettings', () => import("./admin/pages/AdminSettings"));
 const AdminIntegrations = lazyWithReload('AdminIntegrations', () => import("./admin/pages/AdminIntegrations"));
+const AdminCrmConnect = lazyWithReload('AdminCrmConnect', () => import("./admin/pages/AdminCrmConnect"));
+const AdminExportFeeds = lazyWithReload('AdminExportFeeds', () => import("./admin/pages/AdminExportFeeds"));
 const AdminAiSettings = lazyWithReload('AdminAiSettings', () => import("./admin/pages/AdminAiSettings"));
 const AdminDocs = lazyWithReload('AdminDocs', () => import("./admin/pages/AdminDocs"));
 const AdminAudit = lazyWithReload('AdminAudit', () => import("./admin/pages/AdminAudit"));
@@ -85,6 +87,7 @@ const AdminManualHouse = lazyWithReload('AdminManualHouse', () => import("./admi
 const AdminManualLand = lazyWithReload('AdminManualLand', () => import("./admin/pages/AdminManualLand"));
 const AdminManualCommercial = lazyWithReload('AdminManualCommercial', () => import("./admin/pages/AdminManualCommercial"));
 const AdminManualParking = lazyWithReload('AdminManualParking', () => import("./admin/pages/AdminManualParking"));
+const AdminNewsAutomation = lazyWithReload('AdminNewsAutomation', () => import("./admin/pages/AdminNewsAutomation"));
 const AdminNews = lazyWithReload('AdminNews', () => import("./admin/pages/AdminNews"));
 const AdminRegions = lazyWithReload('AdminRegions', () => import("./admin/pages/AdminRegions"));
 const AdminHomepage = lazyWithReload('AdminHomepage', () => import("./admin/pages/AdminHomepage"));
@@ -97,6 +100,8 @@ const AdminExpertEditor = lazyWithReload('AdminExpertEditor', () => import("./ad
 const EditorPage = lazyWithReload('EditorPage', () => import("./admin/components/editor/EditorPage"));
 
 const NotFound = lazyWithReload(() => import("./pages/NotFound"));
+// Посадочные под поисковые кластеры: город × комнаты × срок, участки, «Как мы работаем» (SEO/GEO 18.12)
+const SeoLanding = lazyWithReload(() => import("./pages/SeoLanding"));
 
 import { CRM_QUERY_DEFAULTS } from "@/admin/lib/crm-query-options";
 
@@ -170,6 +175,9 @@ const AppRoutes = () => (
     <Route path="/account/*" element={<Navigate to="/favorites" replace />} />
     <Route path="/contacts" element={<Contacts />} />
     <Route path="/about" element={<AboutCompany />} />
+    <Route path="/novostroyki/*" element={<SeoLanding />} />
+    <Route path="/uchastki/*" element={<SeoLanding />} />
+    <Route path="/kak-my-rabotaem" element={<SeoLanding />} />
     {/* Постоянный адрес визитки эксперта: на него ведут QR-коды, slug не менять */}
     <Route path="/experts/:slug" element={<ExpertPage />} />
     <Route path="/selection" element={<Navigate to="/catalog" replace />} />
@@ -233,6 +241,7 @@ const AppRoutes = () => (
       {/* Импорт TrendAgent не используется: фиды ЖК — в «Фиды и источники» */}
       <Route path="feed-import" element={<Navigate to="/admin/data-sources" replace />} />
       <Route path="feed-links" element={<Navigate to="/admin/data-sources" replace />} />
+      <Route path="news/automation" element={<RequireAuth roles={['admin']}><AdminNewsAutomation /></RequireAuth>} />
       <Route path="news" element={<RequireAuth roles={['admin', 'editor']}><AdminNews /></RequireAuth>} />
       <Route path="regions" element={<RequireAuth roles={['admin', 'editor']}><AdminRegions /></RequireAuth>} />
       <Route path="reference" element={<RequireAuth roles={['admin', 'editor']}><AdminReference /></RequireAuth>} />
@@ -248,6 +257,8 @@ const AppRoutes = () => (
       <Route path="agents/:userId" element={<RequireAuth roles={['admin', 'editor', 'manager']}><AdminAgentEditPage /></RequireAuth>} />
       <Route path="settings" element={<RequireAuth roles={['admin', 'editor']}><AdminSettings /></RequireAuth>} />
       <Route path="integrations" element={<RequireAuth roles={['admin']}><AdminIntegrations /></RequireAuth>} />
+      <Route path="crm-connect" element={<RequireAuth roles={['admin']}><AdminCrmConnect /></RequireAuth>} />
+      <Route path="export-feeds" element={<RequireAuth roles={['admin', 'editor']}><AdminExportFeeds /></RequireAuth>} />
       <Route path="settings/ai" element={<RequireAuth roles={['admin']}><AdminAiSettings /></RequireAuth>} />
       {/* «Токены» не сохраняли даже черновик — раздел заменён темой сайта */}
       <Route path="tokens" element={<Navigate to="/admin/theme" replace />} />

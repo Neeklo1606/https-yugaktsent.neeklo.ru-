@@ -27,8 +27,11 @@ export const LAZY_ROUTE_REGISTRY = [
   { id: 'AdminExperts', path: '@/admin/pages/AdminExperts' },
   { id: 'AdminExpertEditor', path: '@/admin/pages/AdminExpertEditor' },
   { id: 'AdminDataSources', path: '@/admin/pages/AdminDataSources' },
+  { id: 'AdminCrmConnect', path: '@/admin/pages/AdminCrmConnect' },
+  { id: 'AdminExportFeeds', path: '@/admin/pages/AdminExportFeeds' },
   { id: 'AdminThemeBuilder', path: '@/admin/pages/AdminThemeBuilder' },
   { id: 'NotFound', path: '@/pages/NotFound' },
+  { id: 'SeoLanding', path: '@/pages/SeoLanding' },
 ] as const;
 
 /** Hooks that must resolve at runtime — verified by import tests. */

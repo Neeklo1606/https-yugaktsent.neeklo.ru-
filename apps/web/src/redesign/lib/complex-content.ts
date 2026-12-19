@@ -17,6 +17,9 @@ export type ComplexContent = {
   builderName: string | null;
   /** Проектные декларации (38-ФЗ ст. 28 ч. 7): подпись и ссылка на наш.дом.рф */
   declarations: ComplexDeclaration[];
+  avitoDevelopmentId: string | null;
+  cianJkId: string | null;
+  yandexBuildingId: string | null;
 };
 
 export type ComplexDeclaration = { label: string; url: string | null };
@@ -72,6 +75,9 @@ export function parseComplexContent(raw: unknown): ComplexContent {
           .filter((x) => x.label || x.url)
           .map((x) => ({ label: x.label || 'Проектная декларация', url: x.url && /^https?:\/\//.test(x.url) ? x.url : null }))
       : [],
+    avitoDevelopmentId: str(r.avitoDevelopmentId),
+    cianJkId: str(r.cianJkId),
+    yandexBuildingId: str(r.yandexBuildingId),
   };
 }
 

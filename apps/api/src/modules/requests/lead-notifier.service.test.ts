@@ -20,6 +20,7 @@ function makeNotifier(settings: Record<string, string>, opts: { telegramConfigur
   const prisma = {
     siteSetting: { findMany: vi.fn().mockResolvedValue(Object.entries(settings).map(([key, value]) => ({ key, value }))) },
     request: { update: vi.fn().mockResolvedValue({}) },
+    leadDelivery: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
   const webhook = {
     deliver: vi.fn(() => (opts.webhookFails ? Promise.reject(new Error('HTTP 500')) : Promise.resolve())),
@@ -44,7 +45,7 @@ describe('LeadNotifierService', () => {
   it('без ключей ни один канал не вызывается', async () => {
     const { svc, webhook, telegram, fetchImpl } = makeNotifier({});
     const res = await svc.notifyAll(row);
-    expect(res).toEqual({ webhook: 'skipped', telegram: 'skipped', max: 'skipped', topnlab: 'skipped' });
+    expect(res).toEqual({ webhook: 'skipped', telegram: 'skipped', max: 'skipped', topnlab: 'skipped', bitrix24: 'skipped', amocrm: 'skipped' });
     expect(webhook.deliver).not.toHaveBeenCalled();
     expect(telegram.notifyNewRequest).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -63,7 +64,7 @@ describe('LeadNotifierService', () => {
       { telegramConfigured: true, webhookFails: true },
     );
     const res = await svc.notifyAll(row);
-    expect(res).toEqual({ webhook: 'failed', telegram: 'ok', max: 'ok', topnlab: 'ok' });
+    expect(res).toEqual({ webhook: 'failed', telegram: 'ok', max: 'ok', topnlab: 'ok', bitrix24: 'skipped', amocrm: 'skipped' });
     expect(telegram.notifyNewRequest).toHaveBeenCalledOnce();
     expect(prisma.request.update).toHaveBeenCalledWith({ where: { id: 7 }, data: { telegramSent: true } });
 

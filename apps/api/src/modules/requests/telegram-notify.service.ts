@@ -4,7 +4,6 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   Block,
   Listing,
-  Prisma,
   RequestStatus,
   RequestType,
   RequestEventType,
@@ -18,6 +17,8 @@ import { ContentService } from '../content/content.service';
 import { UsersService } from '../users/users.service';
 import { RequestEventsService } from './request-events.service';
 import { AttentionRoutingService } from '../crm-notifications/attention-routing.service';
+import { MENU_LABELS } from '../telegram-bot/bot-dialog';
+import { clientBotEnabled } from '../telegram-bot/client-bot-switch';
 
 function escapeHtml(s: string): string {
   return s
@@ -35,9 +36,8 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
   private readonly webhookUrl = process.env.TELEGRAM_WEBHOOK_URL?.trim() ?? '';
   private readonly publicSiteUrl =
     (process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru');
-  /** chatId → выбранный регион в текущем диалоге заявки (in-memory). */
-  private readonly consultPending = new Map<string, { regionId: number; at: number }>();
-  private static readonly CONSULT_TTL_MS = 15 * 60 * 1000;
+  /** Клиентский режим бота (подбор, заявки) — модуль telegram-bot регистрирует себя при старте. */
+  private clientHandler: { handleUpdate(update: unknown): Promise<boolean> } | null = null;
 
   constructor(
     private readonly content: ContentService,
@@ -71,6 +71,7 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     let offset = 0;
     let webhookDropped = false;
     this.logger.log(`Telegram polling enabled${this.proxyUrl ? ' (via proxy)' : ''}`);
+    for (let i = 0; i < 50 && !this.clientHandler && !this.pollStopped; i++) await this.sleep(100);
     while (!this.pollStopped) {
       const token = await this.getCachedBotToken();
       if (!token) {
@@ -145,8 +146,9 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     const pdLines = includePd
       ? [`<b>Имя:</b> ${escapeHtml(row.name || '—')}`, `<b>Телефон:</b> ${escapeHtml(row.phone || '—')}`]
       : [`<b>Заявка №${row.id}</b> — контакты в админке: ${escapeHtml(`${this.publicSiteUrl}/admin/requests/${row.id}`)}`];
+    const fromBot = (row.utm as Record<string, unknown> | null)?.utm_source === 'telegram_bot';
     const lines = [
-      '<b>Новая заявка с сайта «Южный акцент»</b>',
+      fromBot ? '<b>Новая заявка из Telegram-бота «Южный акцент»</b>' : '<b>Новая заявка с сайта «Южный акцент»</b>',
       '',
       ...pdLines,
       `<b>Тип заявки:</b> ${escapeHtml(typeLabel)}`,
@@ -268,137 +270,145 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Регистрирует клиентский режим бота (TelegramClientBotService). */
+  setClientHandler(handler: { handleUpdate(update: unknown): Promise<boolean> }) {
+    this.clientHandler = handler;
+  }
+
+  /**
+   * Вызов Bot API для клиентского режима: один повтор при сетевой ошибке, без повторов при 4xx
+   * (например, «message is not modified» или недоступное фото). Не бросает исключений.
+   */
+  async botApi<T = unknown>(
+    method: string,
+    body: Record<string, unknown>,
+  ): Promise<{ ok: boolean; result?: T; description?: string }> {
+    const token = await this.getCachedBotToken();
+    if (!token) return { ok: false, description: 'bot token is not set' };
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await this.telegramRequest<{ ok: boolean; result?: T; description?: string }>(token, method, body);
+        return res ?? { ok: false };
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const m = msg.match(/^HTTP (4\d\d): ([\s\S]*)$/);
+        if (m) {
+          let description = m[2];
+          try {
+            description = (JSON.parse(m[2]) as { description?: string }).description ?? description;
+          } catch {
+            // не JSON — оставляем как есть
+          }
+          if (method === 'sendMessage' || method === 'sendPhoto') {
+            this.metrics.recordTelegramSendFailure(method, 'bad_request');
+          }
+          return { ok: false, description };
+        }
+        if (attempt === 2) {
+          this.logger.warn(`Telegram ${method} failed: ${msg}`);
+          return { ok: false, description: msg };
+        }
+        await this.sleep(300);
+      }
+    }
+    return { ok: false };
+  }
+
+  /**
+   * Служебные обновления (кнопка «Принять заявку», /admin, привязка аккаунта, избранное сотрудника)
+   * обрабатываются здесь; всё остальное — клиентский режим бота (модуль telegram-bot).
+   */
   async handleWebhookUpdate(update: unknown): Promise<void> {
     try {
       const callback = this.extractCallbackQuery(update);
-      if (callback?.data) {
+      if (callback?.data && /^rq(_done)?\|/.test(callback.data)) {
         await this.handleCallbackQuery(callback);
         return;
       }
 
-      const contactUpdate = this.extractContact(update);
-      if (contactUpdate) {
-        await this.handleContactShared(contactUpdate);
-        return;
-      }
-
       const message = this.extractMessage(update);
-      if (!message?.text) return;
-
-      const text = message.text.trim();
-      const parts = text.split(/\s+/);
-      const raw = parts[0]?.toLowerCase();
-      const command = this.normalizeBotCommand(text, raw?.split('@')[0] ?? '');
-      const arg = parts[1] ?? '';
-      if (!command) return;
-      this.logger.log(`Telegram command received: ${command}`);
-
-      const token = await this.getCachedBotToken();
-      if (!token) return;
-
-      if (command === '/start') {
-        if (arg.startsWith('tg_link_') && message.from) {
-          const tokenArg = arg.slice('tg_link_'.length);
-          try {
-            const linked = await this.users.linkTelegramByToken(tokenArg, {
-              id: message.from.id,
-              username: message.from.username ?? null,
-            });
-            if (linked.ok) {
-              await this.sendMessage(
-                token,
-                message.chat.id,
-                `Telegram успешно привязан к пользователю ${linked.fullName || linked.userId}.`,
-                undefined,
-                this.quickMenu(),
-              );
-            } else {
-              await this.sendMessage(
-                token,
-                message.chat.id,
-                'Ссылка привязки недействительна или устарела. Запросите новую в админке.',
-                undefined,
-                this.quickMenu(),
-              );
-            }
-          } catch (e) {
-            await this.sendMessage(
-              token,
-              message.chat.id,
-              e instanceof Error
-                ? e.message
-                : 'Не удалось привязать Telegram. Обратитесь к администратору.',
-              undefined,
-              this.quickMenu(),
-            );
+      if (message?.text) {
+        const text = message.text.trim();
+        const parts = text.split(/\s+/);
+        const command = (parts[0] ?? '').toLowerCase().split('@')[0];
+        const arg = parts[1] ?? '';
+        const isFavorites = command === '/favorites' || /^(❤️?\s*)?избранное$/i.test(text);
+        if (command === '/admin' || (command === '/start' && arg.startsWith('tg_link_')) || isFavorites) {
+          this.logger.log(`Telegram staff command received: ${isFavorites ? '/favorites' : command}`);
+          const token = await this.getCachedBotToken();
+          if (!token) return;
+          if (command === '/admin') {
+            await this.requestAdminAccess(token, message);
+          } else if (isFavorites) {
+            await this.sendFavorites(token, message.chat.id, message.from?.id ?? null);
+          } else {
+            await this.linkTelegramAccount(token, message, arg.slice('tg_link_'.length));
           }
           return;
         }
-        await this.sendMessage(
-          token,
-          message.chat.id,
-          [
-            'Добро пожаловать в «Южный акцент».',
-            '',
-            'Быстрое меню:',
-            '🔎 Поиск — поиск по фильтрам',
-            '🏙 Каталог — список ЖК',
-            '❤️ Избранное — сохранённые объекты',
-            '☎️ Консультация — оставить заявку',
-            '📍 Контакты — контакты агентства',
-          ].join('\n'),
-          undefined,
-          this.quickMenu(),
-        );
-        return;
       }
 
-      if (command === '/contacts') {
-        await this.sendMessage(
-          token,
-          message.chat.id,
-          `Контакты агентства: ${this.publicSiteUrl}/contacts`,
-          undefined,
-          this.quickMenu(),
-        );
-        return;
+      if (this.clientHandler) {
+        await this.clientHandler.handleUpdate(update);
+      } else if (callback?.id) {
+        const token = await this.getCachedBotToken();
+        if (token) await this.answerCallback(token, callback.id, '');
+      } else {
+        await this.replyClientBotClosed(update);
       }
+    } catch (e) {
+      this.logger.warn(
+        `Telegram webhook handle error: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
 
-      if (command === '/consult') {
-        await this.sendConsultCityStep(token, message.chat.id);
-        return;
-      }
+  /**
+   * Клиентский режим выключен (TELEGRAM_CLIENT_BOT): посторонним — только ссылка на сайт.
+   * Имя и телефон в чате не спрашиваем и присланный контакт не обрабатываем.
+   */
+  private async replyClientBotClosed(update: unknown) {
+    const raw = (update as { message?: { chat?: { id?: unknown; type?: string } } } | null)?.message;
+    const chatId = this.toBigInt(raw?.chat?.id);
+    if (!chatId || (raw?.chat?.type && raw.chat.type !== 'private')) return;
+    const token = await this.getCachedBotToken();
+    if (!token) return;
+    await this.sendMessage(
+      token,
+      chatId,
+      `Этот бот сейчас работает для сотрудников агентства. Подобрать квартиру и оставить заявку можно на сайте: ${this.publicSiteUrl}`,
+      undefined,
+      this.quickMenu(),
+    );
+  }
 
-      if (command === '/search') {
-        await this.sendSearchCityStep(token, message.chat.id);
-        return;
-      }
-
-      if (command === '/catalog') {
-        await this.sendCatalogPage(token, message.chat.id, 1);
-        return;
-      }
-
-      if (command === '/favorites') {
-        await this.sendFavorites(token, message.chat.id, message.from?.id ?? null);
-        return;
-      }
-
-      if (command === '/admin') {
-        await this.requestAdminAccess(token, message);
-        return;
-      }
-
+  private async linkTelegramAccount(
+    token: string,
+    message: { chat: { id: bigint }; from?: { id: bigint; username?: string } },
+    tokenArg: string,
+  ) {
+    if (!message.from) return;
+    try {
+      const linked = await this.users.linkTelegramByToken(tokenArg, {
+        id: message.from.id,
+        username: message.from.username ?? null,
+      });
       await this.sendMessage(
         token,
         message.chat.id,
-        'Неизвестная команда. Выберите действие в меню ниже.',
+        linked.ok
+          ? `Telegram успешно привязан к пользователю ${linked.fullName || linked.userId}.`
+          : 'Ссылка привязки недействительна или устарела. Запросите новую в админке.',
         undefined,
         this.quickMenu(),
       );
     } catch (e) {
-      this.logger.warn(
-        `Telegram webhook handle error: ${e instanceof Error ? e.message : String(e)}`,
+      await this.sendMessage(
+        token,
+        message.chat.id,
+        e instanceof Error ? e.message : 'Не удалось привязать Telegram. Обратитесь к администратору.',
+        undefined,
+        this.quickMenu(),
       );
     }
   }
@@ -494,44 +504,6 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Извлекает контакт (поле message.contact из Telegram), если он есть. */
-  private extractContact(update: unknown): {
-    chat: { id: bigint };
-    from?: { id: bigint; first_name?: string; last_name?: string; username?: string };
-    contact: { phone_number: string; first_name?: string; last_name?: string };
-  } | null {
-    if (!update || typeof update !== 'object') return null;
-    const raw = update as Record<string, unknown>;
-    const message = raw.message ?? raw.edited_message;
-    if (!message || typeof message !== 'object') return null;
-    const msg = message as Record<string, unknown>;
-    const contact = msg.contact as Record<string, unknown> | undefined;
-    if (!contact || typeof contact.phone_number !== 'string') return null;
-
-    const chat = msg.chat as Record<string, unknown> | undefined;
-    const chatId = this.toBigInt(chat?.id);
-    if (!chatId) return null;
-
-    const fromRaw = msg.from as Record<string, unknown> | undefined;
-    const fromId = this.toBigInt(fromRaw?.id);
-    return {
-      chat: { id: chatId },
-      from: fromId
-        ? {
-            id: fromId,
-            first_name: typeof fromRaw?.first_name === 'string' ? fromRaw.first_name : undefined,
-            last_name: typeof fromRaw?.last_name === 'string' ? fromRaw.last_name : undefined,
-            username: typeof fromRaw?.username === 'string' ? fromRaw.username : undefined,
-          }
-        : undefined,
-      contact: {
-        phone_number: contact.phone_number,
-        first_name: typeof contact.first_name === 'string' ? contact.first_name : undefined,
-        last_name: typeof contact.last_name === 'string' ? contact.last_name : undefined,
-      },
-    };
-  }
-
   private extractCallbackQuery(update: unknown): {
     id: string;
     data: string;
@@ -578,108 +550,6 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     await this.answerCallback(token, callback.id, '');
-    if (parts[0] === 'cat' && parts[1] === 'p') {
-      const page = Math.max(1, parseInt(parts[2] ?? '1', 10) || 1);
-      await this.sendCatalogPage(token, callback.chatId, page);
-      return;
-    }
-    if (parts[0] === 'cs') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      if (Number.isFinite(regionId) && regionId > 0) {
-        await this.startConsultContactStep(token, callback.chatId, regionId);
-      }
-      return;
-    }
-    if (parts[0] === 'sr') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      if (Number.isFinite(regionId) && regionId > 0) {
-        await this.sendSearchDistrictStep(token, callback.chatId, regionId);
-      }
-      return;
-    }
-    if (parts[0] === 'sd') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      const districtId = Math.max(0, parseInt(parts[2] ?? '0', 10) || 0);
-      if (Number.isFinite(regionId) && regionId > 0) {
-        await this.sendSearchTypeStep(token, callback.chatId, regionId, districtId);
-      }
-      return;
-    }
-    if (parts[0] === 'st') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      const oldKindCode = (parts[2] ?? 'A').toUpperCase();
-      const districtId = Math.max(0, parseInt(parts[2] ?? '0', 10) || 0);
-      const kindCode = (parts[3] ?? oldKindCode).toUpperCase();
-      if (Number.isFinite(regionId) && regionId > 0) {
-        if (parts.length >= 4) {
-          if (kindCode === 'A') {
-            await this.sendSearchRoomsStep(token, callback.chatId, regionId, districtId, kindCode);
-          } else {
-            await this.sendSearchPriceStep(token, callback.chatId, regionId, districtId, kindCode, '0');
-          }
-        } else {
-          // Backward compatibility for old callbacks without district step.
-          await this.sendSearchPriceStep(token, callback.chatId, regionId, 0, kindCode, '0');
-        }
-      }
-      return;
-    }
-    if (parts[0] === 'sm') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      const districtId = Math.max(0, parseInt(parts[2] ?? '0', 10) || 0);
-      const kindCode = (parts[3] ?? 'A').toUpperCase();
-      const roomCode = (parts[4] ?? '0').toUpperCase();
-      if (Number.isFinite(regionId) && regionId > 0) {
-        await this.sendSearchPriceStep(token, callback.chatId, regionId, districtId, kindCode, roomCode);
-      }
-      return;
-    }
-    if (parts[0] === 'sp') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      const oldKindCode = (parts[2] ?? 'A').toUpperCase();
-      const oldPriceCode = (parts[3] ?? '0').toUpperCase();
-      const districtId = Math.max(0, parseInt(parts[2] ?? '0', 10) || 0);
-      const kindCode = (parts[3] ?? oldKindCode).toUpperCase();
-      const roomCode = (parts[4] ?? '0').toUpperCase();
-      const priceCode = (parts[5] ?? oldPriceCode).toUpperCase();
-      if (Number.isFinite(regionId) && regionId > 0) {
-        if (parts.length >= 6) {
-          await this.sendSearchResults(token, callback.chatId, regionId, districtId, kindCode, roomCode, priceCode, 1);
-        } else {
-          // Backward compatibility for old callbacks without district/rooms.
-          await this.sendSearchResults(token, callback.chatId, regionId, 0, kindCode, '0', priceCode, 1);
-        }
-      }
-      return;
-    }
-    if (parts[0] === 'ss') {
-      const regionId = parseInt(parts[1] ?? '', 10);
-      const oldKindCode = (parts[2] ?? 'A').toUpperCase();
-      const oldPriceCode = (parts[3] ?? '0').toUpperCase();
-      const oldPage = Math.max(1, parseInt(parts[4] ?? '1', 10) || 1);
-      const districtId = Math.max(0, parseInt(parts[2] ?? '0', 10) || 0);
-      const kindCode = (parts[3] ?? oldKindCode).toUpperCase();
-      const roomCode = (parts[4] ?? '0').toUpperCase();
-      const priceCode = (parts[5] ?? oldPriceCode).toUpperCase();
-      const page = Math.max(1, parseInt(parts[6] ?? String(oldPage), 10) || 1);
-      if (Number.isFinite(regionId) && regionId > 0) {
-        if (parts.length >= 7) {
-          await this.sendSearchResults(
-            token,
-            callback.chatId,
-            regionId,
-            districtId,
-            kindCode,
-            roomCode,
-            priceCode,
-            page,
-          );
-        } else {
-          // Backward compatibility for old callbacks without district/rooms.
-          await this.sendSearchResults(token, callback.chatId, regionId, 0, kindCode, '0', priceCode, page);
-        }
-      }
-    }
   }
 
   private toBigInt(value: unknown): bigint | null {
@@ -948,392 +818,6 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
-  private async sendCatalogPage(token: string, chatId: bigint, page: number) {
-    const perPage = 5;
-    const where = {
-      listings: {
-        some: {
-          status: 'ACTIVE' as const,
-          kind: 'APARTMENT' as const,
-          isPublished: true,
-        },
-      },
-    };
-    const total = await this.prisma.block.count({ where });
-    if (total === 0) {
-      await this.sendMessage(token, chatId, 'Каталог пока пуст.', undefined, this.quickMenu());
-      return;
-    }
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    const safePage = Math.min(Math.max(1, page), totalPages);
-    const rows = await this.prisma.block.findMany({
-      where,
-      orderBy: { name: 'asc' },
-      skip: (safePage - 1) * perPage,
-      take: perPage,
-      include: {
-        addresses: { orderBy: { sortOrder: 'asc' }, take: 1 },
-        images: { orderBy: { sortOrder: 'asc' }, take: 1 },
-      },
-    });
-    const priceRows = await this.prisma.listing.groupBy({
-      by: ['blockId'],
-      where: {
-        blockId: { in: rows.map((r) => r.id) },
-        status: 'ACTIVE',
-        kind: 'APARTMENT',
-        isPublished: true,
-        price: { not: null },
-      },
-      _min: { price: true },
-    });
-    const minPriceByBlock = new Map(
-      priceRows
-        .filter((r) => r.blockId != null && r._min.price != null)
-        .map((r) => [r.blockId as number, Number(r._min.price)]),
-    );
-
-    await this.sendMessage(
-      token,
-      chatId,
-      `Каталог ЖК — страница ${safePage}/${totalPages} (по 5).`,
-      undefined,
-      this.quickMenu(),
-    );
-    for (const row of rows) {
-      const minPrice = minPriceByBlock.get(row.id);
-      await this.sendBlockCard(token, chatId, row, minPrice ?? null);
-    }
-
-    const nav: Array<Array<{ text: string; callback_data: string }>> = [];
-    const line: Array<{ text: string; callback_data: string }> = [];
-    if (safePage > 1) line.push({ text: '⬅️ Назад', callback_data: `cat|p|${safePage - 1}` });
-    if (safePage < totalPages) line.push({ text: 'Далее ➡️', callback_data: `cat|p|${safePage + 1}` });
-    if (line.length) nav.push(line);
-    if (nav.length) {
-      await this.sendMessage(token, chatId, 'Навигация по каталогу:', undefined, { inline_keyboard: nav });
-    }
-  }
-
-  private async sendSearchCityStep(token: string, chatId: bigint) {
-    const regions = await this.prisma.feedRegion.findMany({
-      where: { isEnabled: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, code: true },
-    });
-    if (regions.length === 0) {
-      await this.sendMessage(token, chatId, 'Нет доступных регионов для поиска.', undefined, this.quickMenu());
-      return;
-    }
-    const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-    for (let i = 0; i < regions.length; i += 2) {
-      const chunk = regions.slice(i, i + 2).map((r) => ({
-        text: `${r.name} (${r.code.toUpperCase()})`,
-        callback_data: `sr|${r.id}`,
-      }));
-      rows.push(chunk);
-    }
-    await this.sendMessage(
-      token,
-      chatId,
-      'Поиск: выберите город/регион.',
-      undefined,
-      { inline_keyboard: rows },
-    );
-  }
-
-  private async sendConsultCityStep(token: string, chatId: bigint) {
-    const regions = await this.prisma.feedRegion.findMany({
-      where: { isEnabled: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, code: true },
-    });
-    if (regions.length === 0) {
-      await this.sendMessage(
-        token,
-        chatId,
-        'Нет доступных городов. Попробуйте позже.',
-        undefined,
-        this.quickMenu(),
-      );
-      return;
-    }
-    const rows: Array<Array<{ text: string; callback_data: string }>> = [];
-    for (let i = 0; i < regions.length; i += 2) {
-      const chunk = regions.slice(i, i + 2).map((r) => ({
-        text: `${r.name} (${r.code.toUpperCase()})`,
-        callback_data: `cs|${r.id}`,
-      }));
-      rows.push(chunk);
-    }
-    await this.sendMessage(
-      token,
-      chatId,
-      'Заявка на консультацию: выберите ваш город.',
-      undefined,
-      { inline_keyboard: rows },
-    );
-  }
-
-  private async startConsultContactStep(token: string, chatId: bigint, regionId: number) {
-    const region = await this.prisma.feedRegion.findUnique({
-      where: { id: regionId },
-      select: { name: true },
-    });
-    if (!region) {
-      await this.sendMessage(token, chatId, 'Город не найден.', undefined, this.quickMenu());
-      return;
-    }
-    this.consultPending.set(chatId.toString(), { regionId, at: Date.now() });
-    await this.sendMessage(
-      token,
-      chatId,
-      `Город: ${region.name}.\n\nНажмите кнопку ниже, чтобы поделиться номером телефона. Менеджер свяжется с вами в течение рабочего дня.`,
-      undefined,
-      {
-        keyboard: [
-          [{ text: '📞 Поделиться номером', request_contact: true }],
-          [{ text: 'Отмена' }],
-        ],
-        resize_keyboard: true,
-        one_time_keyboard: true,
-      },
-    );
-  }
-
-  private async handleContactShared(payload: {
-    chat: { id: bigint };
-    from?: { id: bigint; first_name?: string; last_name?: string; username?: string };
-    contact: { phone_number: string; first_name?: string; last_name?: string };
-  }) {
-    const token = await this.getCachedBotToken();
-    if (!token) return;
-    const key = payload.chat.id.toString();
-    const pending = this.consultPending.get(key);
-    if (!pending || Date.now() - pending.at > TelegramNotifyService.CONSULT_TTL_MS) {
-      this.consultPending.delete(key);
-      await this.sendMessage(
-        token,
-        payload.chat.id,
-        'Сессия заявки истекла. Начните заново: /consult',
-        undefined,
-        this.quickMenu(),
-      );
-      return;
-    }
-    const region = await this.prisma.feedRegion.findUnique({
-      where: { id: pending.regionId },
-      select: { name: true, code: true },
-    });
-    const fullName =
-      [payload.contact.first_name, payload.contact.last_name].filter(Boolean).join(' ').trim() ||
-      [payload.from?.first_name, payload.from?.last_name].filter(Boolean).join(' ').trim() ||
-      payload.from?.username ||
-      'Telegram пользователь';
-    const phone = payload.contact.phone_number.startsWith('+')
-      ? payload.contact.phone_number
-      : `+${payload.contact.phone_number}`;
-    const created = await this.prisma.request.create({
-      data: {
-        name: fullName.slice(0, 200),
-        phone: phone.slice(0, 32),
-        type: RequestType.CONSULTATION,
-        status: RequestStatus.NEW,
-        sourceUrl: 'telegram-bot:/consult',
-        comment: region
-          ? `Заявка через Telegram-бота. Город: ${region.name} (${region.code}).`
-          : 'Заявка через Telegram-бота.',
-      } as Prisma.RequestCreateInput,
-    });
-    this.consultPending.delete(key);
-    await this.sendMessage(
-      token,
-      payload.chat.id,
-      `Спасибо! Заявка #${created.id} принята.\nГород: ${region?.name ?? '—'}\nТелефон: ${phone}\n\nМенеджер свяжется с вами в ближайшее время.`,
-      undefined,
-      this.quickMenu(),
-    );
-    if (await this.isConfigured()) {
-      void this.notifyNewRequest(created).catch((e) =>
-        this.logger.warn(
-          `Telegram notify (bot consult) failed: ${e instanceof Error ? e.message : String(e)}`,
-        ),
-      );
-    }
-  }
-
-  private async sendSearchDistrictStep(token: string, chatId: bigint, regionId: number) {
-    const districts = await this.prisma.district.findMany({
-      where: { regionId },
-      orderBy: { name: 'asc' },
-      take: 8,
-      select: { id: true, name: true },
-    });
-    const keyboardRows: Array<Array<{ text: string; callback_data: string }>> = [
-      [{ text: 'Весь город/регион', callback_data: `sd|${regionId}|0` }],
-    ];
-    for (const d of districts) {
-      keyboardRows.push([{ text: d.name, callback_data: `sd|${regionId}|${d.id}` }]);
-    }
-    await this.sendMessage(
-      token,
-      chatId,
-      'Поиск: выберите район (или весь город).',
-      undefined,
-      { inline_keyboard: keyboardRows },
-    );
-  }
-
-  private async sendSearchTypeStep(
-    token: string,
-    chatId: bigint,
-    regionId: number,
-    districtId: number,
-  ) {
-    const types = [
-      { code: 'A', label: 'Квартиры' },
-      { code: 'H', label: 'Дома' },
-      { code: 'L', label: 'Участки' },
-      { code: 'C', label: 'Коммерция' },
-      { code: 'P', label: 'Паркинг' },
-    ];
-    const keyboard = {
-      inline_keyboard: types.map((t) => [
-        { text: t.label, callback_data: `st|${regionId}|${districtId}|${t.code}` },
-      ]),
-    };
-    await this.sendMessage(token, chatId, 'Поиск: выберите тип объекта.', undefined, keyboard);
-  }
-
-  private async sendSearchRoomsStep(
-    token: string,
-    chatId: bigint,
-    regionId: number,
-    districtId: number,
-    kindCode: string,
-  ) {
-    const keyboard = {
-      inline_keyboard: [
-        [{ text: 'Любая комнатность', callback_data: `sm|${regionId}|${districtId}|${kindCode}|0` }],
-        [{ text: 'Студия', callback_data: `sm|${regionId}|${districtId}|${kindCode}|S` }],
-        [{ text: '1-комнатная', callback_data: `sm|${regionId}|${districtId}|${kindCode}|1` }],
-        [{ text: '2-комнатная', callback_data: `sm|${regionId}|${districtId}|${kindCode}|2` }],
-        [{ text: '3-комнатная и больше', callback_data: `sm|${regionId}|${districtId}|${kindCode}|3P` }],
-      ],
-    };
-    await this.sendMessage(token, chatId, 'Поиск: выберите комнатность.', undefined, keyboard);
-  }
-
-  private async sendSearchPriceStep(
-    token: string,
-    chatId: bigint,
-    regionId: number,
-    districtId: number,
-    kindCode: string,
-    roomCode: string,
-  ) {
-    const ranges = [
-      { code: '0', label: 'Любая цена' },
-      { code: '1', label: 'до 5 млн ₽' },
-      { code: '2', label: '5–10 млн ₽' },
-      { code: '3', label: '10–20 млн ₽' },
-      { code: '4', label: 'от 20 млн ₽' },
-    ];
-    const keyboard = {
-      inline_keyboard: ranges.map((r) => [
-        { text: r.label, callback_data: `sp|${regionId}|${districtId}|${kindCode}|${roomCode}|${r.code}` },
-      ]),
-    };
-    await this.sendMessage(token, chatId, 'Поиск: выберите диапазон цены.', undefined, keyboard);
-  }
-
-  private async sendSearchResults(
-    token: string,
-    chatId: bigint,
-    regionId: number,
-    districtId: number,
-    kindCode: string,
-    roomCode: string,
-    priceCode: string,
-    page: number,
-  ) {
-    const perPage = 5;
-    const kind = this.kindByCode(kindCode);
-    const price = this.priceRangeByCode(priceCode);
-    const roomTypeIds = await this.roomTypeIdsByCode(roomCode);
-    const where: {
-      regionId: number;
-      districtId?: number;
-      kind?: Listing['kind'];
-      status: Listing['status'];
-      isPublished: boolean;
-      price?: { gte?: number; lte?: number; not: null };
-      apartment?: { roomTypeId: { in: number[] } };
-    } = {
-      regionId,
-      status: 'ACTIVE',
-      isPublished: true,
-      ...(districtId > 0 ? { districtId } : {}),
-      ...(kind ? { kind } : {}),
-      ...(price ? { price: { ...price, not: null } } : {}),
-      ...(roomTypeIds.length > 0 && kind === 'APARTMENT'
-        ? { apartment: { roomTypeId: { in: roomTypeIds } } }
-        : {}),
-    };
-    const total = await this.prisma.listing.count({ where });
-    if (total === 0) {
-      await this.sendMessage(token, chatId, 'Ничего не найдено. Попробуйте другой фильтр.', undefined, this.quickMenu());
-      return;
-    }
-    const totalPages = Math.max(1, Math.ceil(total / perPage));
-    const safePage = Math.min(Math.max(1, page), totalPages);
-    const rows = await this.prisma.listing.findMany({
-      where,
-      orderBy: { price: 'asc' },
-      skip: (safePage - 1) * perPage,
-      take: perPage,
-      include: {
-        apartment: { select: { roomTypeId: true, blockAddress: true, blockName: true, finishingPhotoUrl: true, planUrl: true } },
-        block: {
-          select: {
-            name: true,
-            slug: true,
-            addresses: { select: { address: true }, take: 1, orderBy: { sortOrder: 'asc' } },
-            images: { select: { url: true }, take: 1, orderBy: { sortOrder: 'asc' } },
-          },
-        },
-      },
-    });
-    await this.sendMessage(
-      token,
-      chatId,
-      `Результаты поиска (${this.searchSummary(kindCode, roomCode, priceCode, districtId)}) — страница ${safePage}/${totalPages}.`,
-      undefined,
-      this.quickMenu(),
-    );
-    for (const row of rows) {
-      await this.sendListingCard(token, chatId, row);
-    }
-    const nav: Array<Array<{ text: string; callback_data: string }>> = [];
-    const line: Array<{ text: string; callback_data: string }> = [];
-    if (safePage > 1) {
-      line.push({
-        text: '⬅️ Назад',
-        callback_data: `ss|${regionId}|${districtId}|${kindCode}|${roomCode}|${priceCode}|${safePage - 1}`,
-      });
-    }
-    if (safePage < totalPages) {
-      line.push({
-        text: 'Далее ➡️',
-        callback_data: `ss|${regionId}|${districtId}|${kindCode}|${roomCode}|${priceCode}|${safePage + 1}`,
-      });
-    }
-    if (line.length) nav.push(line);
-    if (nav.length) {
-      await this.sendMessage(token, chatId, 'Навигация по результатам:', undefined, { inline_keyboard: nav });
-    }
-  }
-
   private async sendFavorites(token: string, chatId: bigint, telegramUserId: bigint | null) {
     if (!telegramUserId) {
       await this.sendMessage(token, chatId, 'Не удалось определить Telegram-пользователя.', undefined, this.quickMenu());
@@ -1478,17 +962,6 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     return row._min.price != null ? Number(row._min.price) : null;
   }
 
-  private kindByCode(code: string): Listing['kind'] | null {
-    const map: Record<string, Listing['kind']> = {
-      A: 'APARTMENT',
-      H: 'HOUSE',
-      L: 'LAND',
-      C: 'COMMERCIAL',
-      P: 'PARKING',
-    };
-    return map[code] ?? null;
-  }
-
   private kindLabel(kind: Listing['kind']): string {
     const map: Record<Listing['kind'], string> = {
       APARTMENT: 'Квартира',
@@ -1498,107 +971,6 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
       PARKING: 'Паркинг',
     };
     return map[kind] ?? kind;
-  }
-
-  private priceRangeByCode(code: string): { gte?: number; lte?: number } | null {
-    const million = 1_000_000;
-    switch (code) {
-      case '1':
-        return { lte: 5 * million };
-      case '2':
-        return { gte: 5 * million, lte: 10 * million };
-      case '3':
-        return { gte: 10 * million, lte: 20 * million };
-      case '4':
-        return { gte: 20 * million };
-      default:
-        return null;
-    }
-  }
-
-  private async roomTypeIdsByCode(code: string): Promise<number[]> {
-    if (!code || code === '0') return [];
-    const rows = await this.prisma.roomType.findMany({
-      select: { id: true, name: true, nameOne: true },
-    });
-    const normalized = (v: string | null | undefined) => (v ?? '').toLowerCase();
-    if (code === 'S') {
-      return rows
-        .filter((r) => {
-          const n = `${normalized(r.name)} ${normalized(r.nameOne)}`;
-          return /студ|studio|0/.test(n);
-        })
-        .map((r) => r.id);
-    }
-    if (code === '1') {
-      return rows
-        .filter((r) => {
-          const n = `${normalized(r.name)} ${normalized(r.nameOne)}`;
-          return /\b1\b|одн|однокомн/.test(n);
-        })
-        .map((r) => r.id);
-    }
-    if (code === '2') {
-      return rows
-        .filter((r) => {
-          const n = `${normalized(r.name)} ${normalized(r.nameOne)}`;
-          return /\b2\b|дву|двухкомн/.test(n);
-        })
-        .map((r) => r.id);
-    }
-    if (code === '3P') {
-      return rows
-        .filter((r) => {
-          const n = `${normalized(r.name)} ${normalized(r.nameOne)}`;
-          return /\b3\b|\b4\b|\b5\b|трехкомн|четырехкомн|многокомн/.test(n);
-        })
-        .map((r) => r.id);
-    }
-    return [];
-  }
-
-  private roomLabelByCode(code: string): string {
-    switch (code) {
-      case 'S':
-        return 'студия';
-      case '1':
-        return '1-комн';
-      case '2':
-        return '2-комн';
-      case '3P':
-        return '3+ комн';
-      default:
-        return 'любая комнатность';
-    }
-  }
-
-  private searchSummary(
-    kindCode: string,
-    roomCode: string,
-    priceCode: string,
-    districtId: number,
-  ): string {
-    const kind = this.kindByCode(kindCode);
-    const kindLabel = kind ? this.kindLabel(kind) : 'любой тип';
-    const roomLabel = kind === 'APARTMENT' ? this.roomLabelByCode(roomCode) : 'комнатность не выбрана';
-    const priceLabel = this.priceLabelByCode(priceCode);
-    const district = districtId > 0 ? `район #${districtId}` : 'весь город';
-    return `${kindLabel}, ${roomLabel}, ${priceLabel}, ${district}`;
-  }
-
-  private priceLabelByCode(code: string): string {
-    switch (code) {
-      case '1':
-        return 'до 5 млн';
-      case '2':
-        return '5-10 млн';
-      case '3':
-        return '10-20 млн';
-      case '4':
-        return 'от 20 млн';
-      default:
-        return 'любая цена';
-    }
   }
 
   private formatPrice(v: number): string {
@@ -1692,15 +1064,36 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
   private async ensureBotCommandsConfigured() {
     const token = await this.getCachedBotToken();
     if (!token) return;
+    if (!clientBotEnabled()) {
+      await this.telegramApi(token, 'setMyCommands', {
+        commands: [{ command: 'admin', description: 'Доступ для сотрудников' }],
+      });
+      await this.telegramApi(token, 'setMyDescription', {
+        description: `Служебный бот агентства недвижимости «Южный акцент». Подбор квартир и заявки — на сайте ${this.publicSiteUrl}`,
+      });
+      await this.telegramApi(token, 'setMyShortDescription', {
+        short_description: 'Служебный бот агентства недвижимости «Южный акцент»',
+      });
+      return;
+    }
     await this.telegramApi(token, 'setMyCommands', {
       commands: [
         { command: 'start', description: 'Главное меню' },
-        { command: 'search', description: 'Поиск по фильтрам' },
-        { command: 'catalog', description: 'Каталог ЖК' },
-        { command: 'favorites', description: 'Избранное' },
-        { command: 'consult', description: 'Оставить заявку на консультацию' },
+        { command: 'pick', description: 'Подобрать квартиру' },
+        { command: 'novostroyki', description: 'Новостройки по городам' },
+        { command: 'mortgage', description: 'Рассчитать ипотеку' },
+        { command: 'zayavka', description: 'Оставить заявку менеджеру' },
         { command: 'contacts', description: 'Контакты агентства' },
       ],
+    });
+    // Текст до первого /start и в профиле бота
+    await this.telegramApi(token, 'setMyDescription', {
+      description:
+        'Южный акцент — агентство недвижимости. Подберу квартиру в новостройке по городу, комнатам, бюджету и сроку сдачи, ' +
+        'покажу ЖК, посчитаю ипотеку и передам заявку менеджеру. Нажмите «Старт».',
+    });
+    await this.telegramApi(token, 'setMyShortDescription', {
+      short_description: 'Новостройки, ипотека и заявки — агентство недвижимости «Южный акцент»',
     });
   }
 
@@ -1783,34 +1176,15 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
     return map[t] ?? t;
   }
 
-  private normalizeBotCommand(text: string, rawCommand: string): string {
-    if (rawCommand.startsWith('/')) return rawCommand;
-    const normalized = text.trim().toLowerCase();
-    const map: Record<string, string> = {
-      '🔎 поиск': '/search',
-      'поиск': '/search',
-      '🏙 каталог': '/catalog',
-      'каталог': '/catalog',
-      '❤️ избранное': '/favorites',
-      '❤ избранное': '/favorites',
-      'избранное': '/favorites',
-      '☎️ консультация': '/consult',
-      '☎ консультация': '/consult',
-      'консультация': '/consult',
-      '📍 контакты': '/contacts',
-      'контакты': '/contacts',
-      'отмена': '/start',
-      'главное меню': '/start',
-    };
-    return map[normalized] ?? '';
-  }
-
-  private quickMenu() {
+  /** Нижнее меню — то же, что у клиентского режима бота (тексты кнопок разбирает telegram-bot). */
+  private quickMenu(): Record<string, unknown> {
+    // Клиентский режим выключен — убираем и старую клавиатуру, оставшуюся в открытых чатах
+    if (!clientBotEnabled()) return { remove_keyboard: true };
     return {
       keyboard: [
-        [{ text: '🔎 Поиск' }, { text: '🏙 Каталог' }],
-        [{ text: '❤️ Избранное' }, { text: '☎️ Консультация' }],
-        [{ text: '📍 Контакты' }],
+        [{ text: MENU_LABELS.pick }, { text: MENU_LABELS.blocks }],
+        [{ text: MENU_LABELS.mortgage }, { text: MENU_LABELS.lead }],
+        [{ text: MENU_LABELS.contacts }],
       ],
       resize_keyboard: true,
       is_persistent: true,

@@ -1345,6 +1345,10 @@ model ListingLand {
   landCategory      String?  @map("land_category")
   cadastralNumber   String?  @map("cadastral_number")
   hasCommunications Boolean? @map("has_communications")
+  /// Вид разрешённого использования (ВРИ): ИЖС, ЛПХ, СНТ, под коммерцию…
+  permittedUse      String?  @map("permitted_use")
+  /// Подведённые коммуникации: electricity | gas | water | sewerage
+  communications    String[] @default([])
   photoUrl          String?  @map("photo_url")
   extraPhotoUrls    Json?    @map("extra_photo_urls")
 
@@ -1530,12 +1534,35 @@ model Request {
   communicationThread CrmThread?
   automationActions CrmAutomationAction[]
   followupTasks     CrmFollowupTask[]
+  deliveries        LeadDelivery[]
 
   @@index([userId])
   @@index([status, createdAt])
   @@index([assignedTo, status])
   @@index([lastActivityAt])
   @@map("requests")
+}
+
+/// Журнал отправок заявки во внешние каналы (CRM, вебхук, мессенджеры) — для повтора неудачных из админки.
+/// Без персональных данных: только номер заявки, канал, итог и короткая причина.
+model LeadDelivery {
+  id         Int      @id @default(autoincrement())
+  requestId  Int?     @map("request_id")
+  channel    String   @db.VarChar(32)
+  /// ok | failed
+  status     String   @db.VarChar(16)
+  error      String?  @db.VarChar(300)
+  attempts   Int      @default(1)
+  isTest     Boolean  @default(false) @map("is_test")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  request Request? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([requestId])
+  @@map("lead_deliveries")
 }
 
 model RequestEvent {

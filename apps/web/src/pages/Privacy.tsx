@@ -17,8 +17,11 @@ const Privacy = () => {
   // Куда дублируются заявки — флаги считает API по «Ключам и подключениям» (значения ключей наружу не отдаются)
   const crmWebhook = settingOptional(settings, 'lead_processor_webhook') === '1';
   const topnlab = settingOptional(settings, 'lead_processor_topnlab') === '1';
+  const bitrix24 = settingOptional(settings, 'lead_processor_bitrix24') === '1';
+  const amocrm = settingOptional(settings, 'lead_processor_amocrm') === '1';
   const maxPd = settingOptional(settings, 'lead_processor_max') === '1';
   const telegramPd = settingOptional(settings, 'lead_processor_telegram') === '1';
+  const telegramBot = settingOptional(settings, 'lead_processor_telegram_bot') === '1';
   return (
     <LegalLayout title="Политика обработки персональных данных">
       <LegalSection title="1. Общие положения">
@@ -122,6 +125,13 @@ const Privacy = () => {
               поручению оператора.
             </li>
           ) : null}
+          {bitrix24 || amocrm ? (
+            <li>
+              Данные заявки (имя, телефон, электронная почта, комментарий, объект, адрес страницы, метки рекламной
+              кампании) передаются в CRM-систему {[bitrix24 ? '«Битрикс24» (ООО «1С-Битрикс», Россия)' : null, amocrm ? '«amoCRM» (ООО «АМО», Россия)' : null].filter(Boolean).join(' и ')}, в которой
+              агентство ведёт работу с обращениями; обработка осуществляется по поручению оператора.
+            </li>
+          ) : null}
           {crmWebhook ? (
             <li>
               Данные заявки (имя, телефон, электронная почта, комментарий, объект, адрес страницы, метки рекламной
@@ -141,9 +151,17 @@ const Privacy = () => {
               которого находятся за пределами Российской Федерации. Это трансграничная передача персональных данных;
               она осуществляется после уведомления Роскомнадзора (ст. 12 152-ФЗ).
             </li>
-          ) : (
+          ) : null}
+          {telegramBot ? (
+            <li>
+              Если вы оставляете заявку через бота агентства в мессенджере Telegram, имя, телефон и комментарий,
+              которые вы туда пишете, проходят через серверы Telegram за пределами Российской Федерации. Если вы этого
+              не хотите, оставьте заявку на Сайте или по телефону.
+            </li>
+          ) : null}
+          {!telegramPd && !telegramBot ? (
             <li>Трансграничная передача персональных данных не осуществляется.</li>
-          )}
+          ) : null}
           <li>Данные не продаются и не передаются третьим лицам для их собственных целей.</li>
           <li>
             Данные могут быть предоставлены государственным органам только в случаях, прямо

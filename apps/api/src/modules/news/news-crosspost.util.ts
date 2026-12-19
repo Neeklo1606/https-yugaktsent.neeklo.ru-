@@ -1,5 +1,5 @@
 /**
- * Кросспостинг новостей: Telegram-канал, канал MAX, RSS для Дзена.
+ * Кросспостинг новостей: Telegram-канал, канал MAX, стена сообщества ВКонтакте, RSS для Дзена.
  * Здесь только чистые функции (без Nest и БД), чтобы формат постов, экранирование,
  * обрезка и разбор ошибок проверялись юнит-тестами.
  *
@@ -9,9 +9,10 @@
  * - ссылки в постах — только https.
  */
 import { HttpChannelError, maxApiBase, type FetchLike } from '../requests/lead-channels';
+import { normalizeVkGroupRef } from './news-vk.util';
 
-export type CrosspostChannel = 'telegram' | 'max';
-export const CROSSPOST_CHANNELS: CrosspostChannel[] = ['telegram', 'max'];
+export type CrosspostChannel = 'telegram' | 'max' | 'vk';
+export const CROSSPOST_CHANNELS: CrosspostChannel[] = ['telegram', 'max', 'vk'];
 
 /* ─────────────── Настройки ─────────────── */
 
@@ -21,6 +22,9 @@ export const NEWS_CROSSPOST_SETTING_KEYS = [
   'news_crosspost_tg_bot_token',
   'news_crosspost_max_enabled',
   'news_crosspost_max_chat_id',
+  'news_crosspost_vk_enabled',
+  'news_crosspost_vk_group_id',
+  'news_crosspost_vk_token',
   // Токены ботов заявок — переиспользуются, если отдельный не задан
   'telegram_bot_token',
   'max_bot_token',
@@ -63,6 +67,14 @@ export function maxCrosspostEnabled(s: NewsCrosspostSettings): boolean {
   return isOn(s.news_crosspost_max_enabled) && filled(s.max_bot_token) && normalizeMaxChatId(s.news_crosspost_max_chat_id) != null;
 }
 
+export function vkGroupRef(s: NewsCrosspostSettings): string | null {
+  return normalizeVkGroupRef(s.news_crosspost_vk_group_id);
+}
+
+export function vkCrosspostEnabled(s: NewsCrosspostSettings): boolean {
+  return isOn(s.news_crosspost_vk_enabled) && filled(s.news_crosspost_vk_token) && vkGroupRef(s) != null;
+}
+
 /** Состояние для админки: только «задано / не задано», без значений секретов. */
 export function crosspostStatus(s: NewsCrosspostSettings) {
   return {
@@ -80,6 +92,13 @@ export function crosspostStatus(s: NewsCrosspostSettings) {
       tokenSet: filled(s.max_bot_token),
       chatSet: filled(s.news_crosspost_max_chat_id),
       chatValid: normalizeMaxChatId(s.news_crosspost_max_chat_id) != null,
+    },
+    vk: {
+      enabled: vkCrosspostEnabled(s),
+      switchOn: isOn(s.news_crosspost_vk_enabled),
+      tokenSet: filled(s.news_crosspost_vk_token),
+      chatSet: filled(s.news_crosspost_vk_group_id),
+      chatValid: vkGroupRef(s) != null,
     },
   };
 }
@@ -170,6 +189,8 @@ export interface NewsPostInput {
   /** SEO-описание или начало текста. */
   summary: string;
   url: string | null;
+  /** Хэштеги в конце поста (например, «#недвижимость #ЮжныйАкцент»). */
+  hashtags?: string[];
 }
 
 /** Анонс: SEO-описание, если заполнено, иначе текст новости. */
@@ -191,10 +212,13 @@ export function buildNewsPostHtml(input: NewsPostInput, limit = TELEGRAM_CAPTION
   const title = truncateText(input.title.replace(/\s+/g, ' '), Math.min(250, limit));
   const url = isHttpsUrl(input.url) ? input.url : null;
   const linkVisible = url ? 2 + READ_ON_SITE.length : 0;
-  const budget = limit - title.length - linkVisible - 2;
+  let tags = (input.hashtags ?? []).filter((t) => /^#[\p{L}\p{N}_]{2,40}$/u.test(t)).join(' ');
+  if (tags && limit - title.length - linkVisible - tags.length - 4 < 80) tags = '';
+  const budget = limit - title.length - linkVisible - 2 - (tags ? tags.length + 2 : 0);
   const summary = budget >= 40 ? truncateText(input.summary, budget) : '';
   let html = `<b>${escapeHtml(title)}</b>`;
   if (summary) html += `\n\n${escapeHtml(summary)}`;
+  if (tags) html += `\n\n${escapeHtml(tags)}`;
   if (url) html += `\n\n<a href="${escapeHtml(url)}">${READ_ON_SITE}</a>`;
   return html;
 }

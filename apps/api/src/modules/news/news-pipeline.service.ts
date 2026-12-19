@@ -7,6 +7,7 @@ import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { AiRewriteService } from '../ai-settings/ai-rewrite.service';
 import { NewsService } from './news.service';
 import { NewsCrosspostService } from './news-crosspost.service';
+import { rewriteToHtml } from './news-rewrite-html';
 import {
   NEWS_PIPELINE_QUEUE,
   NEWS_JOB_IMPORT,
@@ -176,13 +177,13 @@ export class NewsPipelineService {
       const result = await this.aiRewrite.rewriteNewsText(sourceText, config);
       await this.aiSettings.recordUsage(config.provider, result.totalTokens, result.costUsd);
 
-      const rewrittenTitle = this.extractTitle(result.text) || row.title;
+      const { title: rewrittenTitle, html } = rewriteToHtml(result.text, row.title, row.sourceUrl, row.source);
       const updated = await this.prisma.news.update({
         where: { id: newsId },
         data: {
           originalText: row.originalText ?? sourceText,
-          rewrittenText: result.text,
-          body: result.text,
+          rewrittenText: html,
+          body: html,
           title: rewrittenTitle,
           workflowStatus: 'REWRITTEN',
           aiProvider: result.provider,
@@ -254,13 +255,6 @@ export class NewsPipelineService {
     if (!row.isPublished) this.crosspost.dispatchAuto(newsId);
 
     return updated;
-  }
-
-  private extractTitle(text: string): string | null {
-    const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean);
-    if (!firstLine) return null;
-    if (firstLine.length > 200) return `${firstLine.slice(0, 197)}…`;
-    return firstLine;
   }
 
   async bulkSoftDelete(ids: number[]) {

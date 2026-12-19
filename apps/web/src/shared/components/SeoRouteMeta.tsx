@@ -9,7 +9,7 @@ import { getExpert } from '@/shared/experts/expert-profile';
 import { isEntitySeoActiveFor } from '@/shared/hooks/useEntitySeoMeta';
 
 const SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)?.replace(/\/+$/, '') || 'https://www.ugakcent.ru';
-const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.jpg`;
+const DEFAULT_OG_IMAGE = `${SITE_URL}/og-yugaktsent.jpg`;
 
 type SeoMeta = {
   title: string;
@@ -64,8 +64,14 @@ export function isEntitySeoRoute(pathname: string): boolean {
     pathname.startsWith('/apartment/') ||
     pathname.startsWith('/listing/') ||
     /^\/news\/[^/]+/.test(pathname) ||
-    pathname.startsWith('/experts/')
+    pathname.startsWith('/experts/') ||
+    isLandingPath(pathname)
   );
+}
+
+/** Посадочные (SeoLanding): мету и разметку ставит сама страница */
+export function isLandingPath(pathname: string): boolean {
+  return /^\/(novostroyki|uchastki|kak-my-rabotaem)(\/|$)/.test(pathname);
 }
 
 function resolveRegionName(

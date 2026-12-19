@@ -8,6 +8,7 @@ import { NewsPipelineService } from './news-pipeline.service';
 import { TelegramNewsQrAuthService } from './telegram-news-qr.service';
 import { toPublicNews } from './news-public.util';
 import { NewsCrosspostService } from './news-crosspost.service';
+import { NewsAutomationService } from './automation/news-automation.service';
 import { CROSSPOST_CHANNELS, type CrosspostChannel } from './news-crosspost.util';
 
 @ApiTags('News')
@@ -16,6 +17,7 @@ export class NewsController {
   constructor(
     private readonly service: NewsService,
     private readonly crosspost: NewsCrosspostService,
+    private readonly automation: NewsAutomationService,
   ) {}
 
   @Public()
@@ -41,6 +43,28 @@ export class NewsController {
     const xml = await this.crosspost.rssXml();
     res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=600');
+    res.send(xml);
+  }
+
+  /** RSS для Дзена: полный текст, обложки, рубрика. Ссылку вставляют в Дзен → «Студия» → «Настройки» → «RSS». */
+  @Public()
+  @Get('zen.rss')
+  @ApiOperation({ summary: 'RSS-лента в формате Дзена (полный текст)' })
+  async zenRss(@Res() res: Response) {
+    const xml = await this.crosspost.zenRssXml(await this.automation.zenAsDraft());
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    res.send(xml);
+  }
+
+  /** Sitemap новостей для Яндекс.Вебмастера и Google (news:news для свежих). */
+  @Public()
+  @Get('sitemap.xml')
+  @ApiOperation({ summary: 'Sitemap опубликованных новостей' })
+  async newsSitemap(@Res() res: Response) {
+    const xml = await this.crosspost.newsSitemapXml();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=900');
     res.send(xml);
   }
 
@@ -76,6 +100,20 @@ export class NewsAdminController {
   @ApiOperation({ summary: 'Admin: проверить бота и канал Telegram без публикации' })
   crosspostCheckTelegram() {
     return this.crosspost.checkTelegram();
+  }
+
+  @Post('crosspost/check-max')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: проверить бота и канал MAX без публикации' })
+  crosspostCheckMax() {
+    return this.crosspost.checkMax();
+  }
+
+  @Post('crosspost/check-vk')
+  @Roles('editor')
+  @ApiOperation({ summary: 'Admin: проверить ключ и сообщество ВКонтакте без публикации' })
+  crosspostCheckVk() {
+    return this.crosspost.checkVk();
   }
 
   @Get(':id/crosspost')

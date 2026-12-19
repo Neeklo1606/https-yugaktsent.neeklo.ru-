@@ -1,9 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Request as DbRequest } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   LEAD_CHANNEL_SETTING_KEYS,
   type LeadChannelSettings,
+  amocrmEnabled,
+  bitrix24Enabled,
   isOn,
   maxEnabled,
   parseMaxChatIds,
@@ -24,6 +26,23 @@ import {
   sendMaxMessage,
   sendTopnlabLead,
 } from './lead-channels';
+import { pickUtm, sendAmoLead, sendBitrixLead, type UtmTags } from './crm-providers';
+
+/** Каналы, которые есть в журнале отправок и которые можно повторить. */
+export const LEAD_CHANNEL_NAMES = ['webhook', 'telegram', 'max', 'topnlab', 'bitrix24', 'amocrm'] as const;
+export type LeadChannelName = (typeof LEAD_CHANNEL_NAMES)[number];
+
+const TEST_LEAD = (siteUrl: string): LeadInfo => ({
+  id: 0,
+  name: 'Проверка подключения (удалите эту заявку)',
+  phone: null,
+  comment: 'Тестовая заявка из админки «CRM и уведомления»',
+  typeLabel: 'Тест',
+  objectLabel: '—',
+  objectUrl: null,
+  sourceUrl: null,
+  adminUrl: `${siteUrl}/admin/crm-connect`,
+});
 
 /**
  * Новая заявка → все включённые каналы: CRM-вебхук, Telegram, MAX, TopnLab.
@@ -57,11 +76,22 @@ export class LeadNotifierService {
     });
   }
 
-  async notifyAll(row: DbRequest): Promise<Record<string, ChannelResult>> {
+  async notifyAll(row: DbRequest, only?: LeadChannelName): Promise<Record<string, ChannelResult>> {
     const s = await this.loadSettings();
+    const channels = this.buildChannels(s, row).filter((c) => !only || c.name === only);
+    const results: Array<{ channel: string; status: 'ok' | 'failed'; error?: string }> = [];
+    const out = await runLeadChannels(row.id, channels, this.logger, (channel, status, error) => {
+      results.push({ channel, status, error });
+    });
+    if (!only) await this.logDeliveries(row.id, results, false);
+    return out;
+  }
+
+  private buildChannels(s: LeadChannelSettings, row: DbRequest): LeadChannel[] {
     let leadPromise: Promise<LeadInfo> | null = null;
     const lead = () => (leadPromise ??= this.leadInfo(row));
-    const channels: LeadChannel[] = [
+    const utm = pickUtm((row as { utm?: unknown }).utm);
+    return [
       {
         name: 'webhook',
         enabled: () => Boolean(s.lead_webhook_url?.trim()),
@@ -85,11 +115,68 @@ export class LeadNotifierService {
         name: 'topnlab',
         enabled: () => topnlabEnabled(s),
         send: async () => {
-          await this.sendTopnlab(s, await lead());
+          await this.sendTopnlab(s, await lead(), utm);
+        },
+      },
+      {
+        name: 'bitrix24',
+        enabled: () => bitrix24Enabled(s),
+        send: async () => {
+          await sendBitrixLead(String(s.bitrix24_webhook_url), await lead(), utm, { fetchImpl: this.fetchImpl });
+        },
+      },
+      {
+        name: 'amocrm',
+        enabled: () => amocrmEnabled(s),
+        send: async () => {
+          await this.sendAmo(s, await lead(), utm);
         },
       },
     ];
-    return runLeadChannels(row.id, channels, this.logger);
+  }
+
+  /** Журнал отправок. Сбой записи не влияет на доставку заявки. */
+  private async logDeliveries(
+    requestId: number | null,
+    results: Array<{ channel: string; status: 'ok' | 'failed'; error?: string }>,
+    isTest: boolean,
+  ): Promise<void> {
+    if (!results.length) return;
+    try {
+      await this.prisma.leadDelivery.createMany({
+        data: results.map((r) => ({
+          requestId,
+          channel: r.channel,
+          status: r.status,
+          error: r.error ? r.error.slice(0, 300) : null,
+          isTest,
+        })),
+      });
+    } catch (e) {
+      this.logger.warn(`Lead delivery log failed for request ${requestId ?? 'test'}: ${safeError(e)}`);
+    }
+  }
+
+  /** «Повторить» в журнале: заново отправить заявку в один канал и обновить строку журнала. */
+  async retryDelivery(deliveryId: number): Promise<{ ok: boolean; error?: string }> {
+    const d = await this.prisma.leadDelivery.findUnique({ where: { id: deliveryId } });
+    if (!d || !d.requestId) throw new NotFoundException('Запись журнала не найдена');
+    if (!(LEAD_CHANNEL_NAMES as readonly string[]).includes(d.channel)) throw new NotFoundException('Неизвестный канал');
+    const row = await this.prisma.request.findUnique({ where: { id: d.requestId } });
+    if (!row) throw new NotFoundException('Заявка удалена');
+    const res: { status?: 'ok' | 'failed'; error?: string } = {};
+    const s = await this.loadSettings();
+    const ch = this.buildChannels(s, row).find((c) => c.name === d.channel)!;
+    await runLeadChannels(row.id, [ch], this.logger, (_c, st, err) => {
+      res.status = st;
+      res.error = err;
+    });
+    if (!res.status) return { ok: false, error: 'Канал сейчас не настроен — заполните подключение' };
+    await this.prisma.leadDelivery.update({
+      where: { id: d.id },
+      data: { status: res.status, error: res.error ? res.error.slice(0, 300) : null, attempts: { increment: 1 } },
+    });
+    return res.status === 'ok' ? { ok: true } : { ok: false, error: res.error };
   }
 
   private async leadInfo(row: DbRequest): Promise<LeadInfo> {
@@ -110,6 +197,16 @@ export class LeadNotifierService {
     };
   }
 
+  private async sendAmo(s: LeadChannelSettings, lead: LeadInfo, utm: UtmTags) {
+    const pipeline = Number.parseInt(String(s.amocrm_pipeline_id ?? '').trim(), 10);
+    const r = await sendAmoLead(String(s.amocrm_domain ?? ''), String(s.amocrm_token ?? ''), lead, utm, {
+      fetchImpl: this.fetchImpl,
+      pipelineId: Number.isFinite(pipeline) && pipeline > 0 ? pipeline : null,
+    });
+    if (!r.noteOk) this.logger.warn(`amoCRM: note not added for request ${lead.id}`);
+    return r;
+  }
+
   private async sendMax(s: LeadChannelSettings, lead: LeadInfo): Promise<void> {
     const token = String(s.max_bot_token ?? '').trim();
     const text = buildMaxText(lead, isOn(s.max_notify_include_pd));
@@ -126,10 +223,11 @@ export class LeadNotifierService {
     if (sent === 0) throw new HttpChannelError('MAX: ни в один чат не доставлено');
   }
 
-  private async sendTopnlab(s: LeadChannelSettings, lead: LeadInfo) {
+  private async sendTopnlab(s: LeadChannelSettings, lead: LeadInfo, utm: UtmTags = {}) {
     const v = validateWebhookUrl(String(s.topnlab_api_url ?? ''));
     if (!v.ok) throw new HttpChannelError(`TopnLab: ${v.error}`);
-    const payload = buildTopnlabPayload(lead, {
+    const utmText = Object.entries(utm).map(([k, v]) => `${k}=${v}`).join(', ');
+    const payload = buildTopnlabPayload(utmText ? { ...lead, comment: [lead.comment, `UTM: ${utmText}`].filter(Boolean).join('. ') } : lead, {
       appkey: String(s.topnlab_appkey ?? '').trim(),
       action: String(s.topnlab_action ?? '1').trim() === '0' ? 0 : 1,
       toNumber: s.topnlab_to_number,
@@ -159,6 +257,34 @@ export class LeadNotifierService {
       }
     }
     return sent > 0 ? { ok: true, sent, recipients: chatIds.length } : { ok: false, error: lastError ?? 'Не доставлено' };
+  }
+
+  /** «Отправить тестовую заявку» для выбранной CRM; результат пишется в журнал с пометкой «тест». */
+  async testCrm(channel: 'topnlab' | 'bitrix24' | 'amocrm' | 'webhook'): Promise<{ ok: boolean; error?: string }> {
+    const s = await this.loadSettings();
+    const lead = TEST_LEAD(this.siteUrl);
+    const utm: UtmTags = { utm_source: 'test', utm_medium: 'admin' };
+    let result: { ok: boolean; error?: string };
+    try {
+      if (channel === 'bitrix24') {
+        if (!bitrix24Enabled(s)) return { ok: false, error: 'Вставьте адрес входящего вебхука и сохраните' };
+        await sendBitrixLead(String(s.bitrix24_webhook_url), lead, utm, { fetchImpl: this.fetchImpl });
+      } else if (channel === 'amocrm') {
+        if (!amocrmEnabled(s)) return { ok: false, error: 'Укажите адрес аккаунта и токен и сохраните' };
+        await this.sendAmo(s, lead, utm);
+      } else if (channel === 'topnlab') {
+        if (!topnlabEnabled(s)) return { ok: false, error: 'Не задан ключ appkey или адрес' };
+        await this.sendTopnlab(s, lead, utm);
+      } else {
+        const r = await this.webhook.sendTest();
+        if (!r.ok) throw new HttpChannelError(r.error ?? 'не принят');
+      }
+      result = { ok: true };
+    } catch (e) {
+      result = { ok: false, error: safeError(e) };
+    }
+    await this.logDeliveries(null, [{ channel, status: result.ok ? 'ok' : 'failed', error: result.error }], true);
+    return result;
   }
 
   async testTopnlab(): Promise<{ ok: boolean; error?: string }> {

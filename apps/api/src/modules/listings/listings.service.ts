@@ -41,6 +41,7 @@ import type { ManualSellerDto } from './dto/manual-seller.dto';
 import { ListingsGovernanceService } from './listings-governance.service';
 import { ListingsPromotionService } from './listings-promotion.service';
 import { effectivePromotion, isListingStale } from '@lg/shared';
+import { handoverWhere } from './listing-handover.util';
 
 const MEDIA_LIB_PREFIX = '/uploads/media/';
 type ActorContext = { userId: string; role: string };
@@ -564,6 +565,8 @@ export class ListingsService implements OnModuleInit {
       const roomTypeIds = await this.resolveRoomListingTypeIds();
       listingAndBuckets.push(this.apartmentCategoryWhere(query.apartment_category, roomTypeIds));
     }
+    const handover = handoverWhere(query.handover);
+    if (handover) listingAndBuckets.push(handover);
     if (listingAndBuckets.length) {
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
@@ -596,7 +599,8 @@ export class ListingsService implements OnModuleInit {
         landParts.push({ areaSotki: landArea });
       }
       const landCats = this.parseStringList(query.land_categories);
-      if (landCats.length) landParts.push({ landCategory: { in: landCats } });
+      // «Назначение» в каталоге (ИЖС, СНТ, Коммерция) хранится либо в категории (старые записи и фиды), либо в ВРИ
+      if (landCats.length) landParts.push({ OR: [{ landCategory: { in: landCats } }, { permittedUse: { in: landCats } }] });
       if (landParts.length) where.land = { AND: landParts };
     }
 

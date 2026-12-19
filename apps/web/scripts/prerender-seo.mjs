@@ -391,7 +391,8 @@ async function loadBlockSlugs(apiBase, maxComplex) {
       seen.add(row.slug);
       slugs.push({
         slug: row.slug,
-        name: row.name || row.slug,
+        // Приставку «ЖК» тексты ставят сами — «ЖК «ЖК Хозяин Морей»» не нужно
+        name: String(row.name || row.slug).replace(/^ЖК\s+/i, ''),
         description: row.description || '',
         cover: row.images?.[0]?.url || null,
         city: row.region?.name || null,
@@ -401,6 +402,8 @@ async function loadBlockSlugs(apiBase, maxComplex) {
         count: row._count?.listings ?? null,
         lat: row.latitude ?? null,
         lng: row.longitude ?? null,
+        // Полная строка API — для посадочных (сроки корпусов, цены по комнатности, застройщик)
+        raw: row,
       });
       if (slugs.length >= maxComplex) break;
     }
@@ -515,7 +518,27 @@ export function apartmentShellHtml({ title, description, price, complexName, com
  * h1, текст, факты и ссылки прямо в HTML. Поисковики и нейро-боты не исполняют JS — без этого
  * они видели пустую страницу. Стоит в #ssr-shell, приложение убирает его, когда отрисует страницу.
  */
-export function staticShellHtml({ h1, lead = '', paragraphs = [], facts = [], links = [] }) {
+export function staticShellHtml({ h1, lead = '', paragraphs = [], facts = [], links = [], crumbs = [], items = [], sections = [], faq = [] }) {
+  const crumbHtml = crumbs.length
+    ? `<nav class="st-crumbs"><a href="/">Главная</a>${crumbs.map(([href, text]) => ` / <a href="${escapeXml(href)}">${escapeXml(text)}</a>`).join('')}</nav>`
+    : '';
+  // Список ЖК посадочной: название, город, цена «от», срок — текстом, со ссылкой на карточку
+  const itemHtml = items.length
+    ? `<h2>Жилые комплексы</h2><ul class="st-items">${items
+        .map((it) => `<li><a href="/complex/${escapeXml(encodeURIComponent(it.slug))}">ЖК «${escapeXml(it.name)}»</a>${
+          [it.city, it.priceFrom ? `от ${rub(it.priceFrom)}` : null, it.deadline ? (it.deadline === 'Сдан' ? 'дом сдан' : `сдача ${it.deadline}`) : null, it.builder ? `застройщик ${it.builder}` : null]
+            .filter(Boolean)
+            .map((x) => ` · ${escapeXml(x)}`)
+            .join('')
+        }</li>`)
+        .join('')}</ul>`
+    : '';
+  const sectionHtml = sections
+    .map((sec) => `<h2>${escapeXml(sec.title)}</h2><ol>${sec.items.map((t) => `<li>${escapeXml(t)}</li>`).join('')}</ol>`)
+    .join('');
+  const faqHtml = faq.length
+    ? `<h2>Частые вопросы</h2>${faq.map((f) => `<h3>${escapeXml(f.q)}</h3><p>${escapeXml(f.a)}</p>`).join('')}`
+    : '';
   const factHtml = facts.length
     ? `<ul class="st-facts">${facts.map(([k, v]) => `<li><b>${escapeXml(k)}:</b> ${escapeXml(v)}</li>`).join('')}</ul>`
     : '';
@@ -528,13 +551,17 @@ export function staticShellHtml({ h1, lead = '', paragraphs = [], facts = [], li
     '.st-shell h1{font-size:24px;line-height:1.25;margin:12px 0 10px;font-weight:700}' +
     '.st-lead{color:#5b6670;margin:0 0 12px}.st-shell p{margin:0 0 10px}' +
     '.st-facts,.st-links{list-style:none;padding:0;margin:12px 0}.st-facts li,.st-links li{margin:4px 0}' +
-    '.st-links a{color:#245b4b}' +
+    '.st-links a{color:#245b4b}.st-crumbs{font-size:14px;color:#5b6670}.st-crumbs a{color:#5b6670}' +
+    '.st-shell h2{font-size:20px;margin:24px 0 8px}.st-shell h3{font-size:16px;margin:14px 0 4px}.st-items{padding-left:18px}.st-items li{margin:6px 0}' +
     '@media(min-width:1024px){.st-shell{padding:24px 32px 64px}.st-shell h1{font-size:32px}}</style>' +
     '<div id="ssr-shell"><div class="boot-header"><a href="/"><img src="/logo-yug-aktsent.png" alt="Южный акцент" width="194" height="48"></a></div>' +
-    `<main class="st-shell"><h1>${escapeXml(h1)}</h1>` +
+    `<main class="st-shell">${crumbHtml}<h1>${escapeXml(h1)}</h1>` +
     (lead ? `<p class="st-lead">${escapeXml(lead)}</p>` : '') +
     paragraphs.map((t) => `<p>${escapeXml(t)}</p>`).join('') +
     factHtml +
+    itemHtml +
+    sectionHtml +
+    faqHtml +
     linkHtml +
     '</main></div>'
   );
@@ -656,13 +683,89 @@ async function writeApartmentPages(apiBase, baseHtml, mod, siteUrl, siteBrand) {
   }
 }
 
+/**
+ * Посадочные под поисковые кластеры (/novostroyki/*, /uchastki/*, /kak-my-rabotaem): содержимое строит
+ * src/shared/seo/landings.ts (через dist-ssr), здесь — HTML: мета, JSON-LD и текст первого экрана.
+ * Срез без объектов — noindex и не в sitemap. Возвращает список индексируемых страниц.
+ */
+async function writeLandingPages({ mod, baseHtml, siteUrl, siteBrand, apiBase, complexes, settings }) {
+  if (!mod?.landingDefs || !mod?.buildLanding) return [];
+  const regionIds = {};
+  try {
+    const regions = await fetchJson(`${apiBase}/regions`);
+    for (const r of Array.isArray(regions) ? regions : regions.data || []) regionIds[String(r.code).toLowerCase()] = r.id;
+  } catch (e) {
+    console.warn(`[prerender-seo] регионы для посадочных не загружены (${e.message})`);
+  }
+  // Участки по городам: в каталоге сейчас 0 — страницы-услуги «Подбор участка» без выдуманных лотов
+  let landCount = null;
+  try {
+    landCount = {};
+    for (const c of mod.LANDING_CITIES) {
+      const id = regionIds[c.code];
+      if (id == null) continue;
+      const j = await fetchJson(`${apiBase}/listings?kind=LAND&region_id=${id}&per_page=1`);
+      landCount[c.code] = Number(j.meta?.total) || 0;
+    }
+  } catch {
+    landCount = null;
+  }
+  const blocks = complexes.map((c) => mod.normalizeLandingBlock(c.raw)).filter(Boolean);
+  const str = (k) => (typeof settings[k] === 'string' ? settings[k].trim() : '');
+  const ctx = { siteUrl, brand: siteBrand, regionIds, phone: str('phone_main') || null, address: str('address') || null, workHours: str('work_hours') || null, landCount };
+  const out = [];
+  for (const def of mod.landingDefs()) {
+    const page = mod.buildLanding(def, blocks, ctx);
+    const shell = staticShellHtml({
+      h1: page.h1,
+      paragraphs: page.intro,
+      crumbs: page.breadcrumbs.map((b) => [b.path, b.name]),
+      items: page.items,
+      sections: page.sections,
+      faq: page.faq,
+      links: [...(page.catalog ? [[page.catalog.href, page.catalog.text]] : []), ...page.related.map((l) => [l.href, l.text])],
+    });
+    const html = patchHtmlHead(injectHead(baseHtml, jsonLdTag(mod.landingJsonLd(page, ctx), 'lg-entity-seo-jsonld')), {
+      title: fitTitle(page.title, siteBrand),
+      description: page.description,
+      canonical: `${siteUrl}${page.path}`,
+      robots: page.indexable ? 'index, follow' : 'noindex, follow',
+    }).replace(/<div id="root">/, (m) => `${shell}\n    ${m}`);
+    writeRaw(page.path.slice(1), html);
+    if (page.indexable) out.push({ path: page.path, h1: page.h1, kind: page.kind, count: page.items.length });
+  }
+  console.log(`[prerender-seo] посадочные: ${out.length} в индексе из ${mod.landingDefs().length}.`);
+  return out;
+}
+
+/**
+ * robots.txt: всё открыто, кроме служебного. Поисковые и ИИ-боты перечислены явно — у отдельной
+ * группы свои правила, поэтому запреты повторяются в каждой. Clean-param — Яндексу: utm и метки
+ * рекламы не создают дублей.
+ */
+export function buildRobotsTxt(siteUrl) {
+  const disallow = ['/admin', '/login', '/favorites', '/compare', '/presentation/', '/selections/'];
+  const bots = ['Yandex', 'Googlebot', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'Claude-SearchBot', 'Google-Extended', 'YandexAdditional', '*'];
+  const group = (ua) => [`User-agent: ${ua}`, 'Allow: /', ...disallow.map((d) => `Disallow: ${d}`)].join('\n');
+  return [
+    '# Служебные разделы закрыты; поисковые и ИИ-боты (Яндекс, Google, ChatGPT, Perplexity, Claude) допущены',
+    ...bots.map(group),
+    '',
+    'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&yclid&gclid&fbclid&ysclid /',
+    '',
+    `Sitemap: ${siteUrl}/api/v1/sitemap/sitemap-index.xml`,
+    `Sitemap: ${siteUrl}/sitemap.xml`,
+    '',
+  ].join('\n\n').replace(/\n\n\n+/g, '\n\n');
+}
+
 const rub = (n) => (Number(n) > 0 ? `${Math.round(Number(n)).toLocaleString('ru-RU')} ₽` : null);
 
 /**
  * llms.txt — короткая выжимка для нейропоиска (Алиса, YandexGPT, ChatGPT, Perplexity): кто мы,
  * как связаться, какие ЖК и по какой цене. Формат — llmstxt.org. Пересобирается вместе с пререндером.
  */
-export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = [], experts = [], hasNews = false, news = [] }) {
+export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = [], experts = [], hasNews = false, news = [], landings = [], now = null }) {
   const str = (v) => (typeof v === 'string' ? v.trim() : '');
   const contacts = [
     str(settings.phone_main) && `Телефон: ${str(settings.phone_main)}`,
@@ -685,8 +788,18 @@ export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = []
     `- [Поиск на карте](${siteUrl}/map): ЖК и квартиры на карте`,
     `- [Жилые комплексы](${siteUrl}/catalog?group=blocks): все ЖК с ценами от и до`,
     ...(hasNews ? [`- [Новости](${siteUrl}/news)`] : []),
+    `- [Ипотека на новостройки](${siteUrl}/mortgage): калькулятор платежа и программы`,
+    `- [Как мы работаем](${siteUrl}/kak-my-rabotaem): шаги покупки через агентство`,
+    `- [О компании](${siteUrl}/about) · [Контакты](${siteUrl}/contacts)`,
+    `- [Полная версия для нейросетей](${siteUrl}/llms-full.txt): все ЖК, цены по комнатности, сроки сдачи, реквизиты`,
     '',
   ];
+  if (now) lines.splice(3, 0, `Данные обновлены: ${new Date(now).toISOString().slice(0, 10)}.`, '');
+  if (landings.length) {
+    lines.push('## Подборки по городам, комнатности и срокам');
+    for (const l of landings) lines.push(`- [${l.h1}](${siteUrl}${l.path})`);
+    lines.push('');
+  }
   if (complexes.length) {
     lines.push(`## Жилые комплексы (${complexes.length}${total ? `, квартир в продаже: ${total.toLocaleString('ru-RU')}` : ''})`);
     for (const c of complexes) {
@@ -722,6 +835,127 @@ export function buildLlmsTxt({ siteUrl, siteBrand, settings = {}, complexes = []
   return lines.join('\n');
 }
 
+/** Цены «от» по комнатности из priceRanges ЖК: 0 студия, 1, 2 (евро) и 21 — 2-комн., 3, 4 — 4+ */
+function roomPrices(raw) {
+  const label = { 0: 'студии', 1: '1-комн.', 2: '2-комн.', 21: '2-комн.', 3: '3-комн.', 4: '4+ комн.' };
+  const best = new Map();
+  for (const r of Array.isArray(raw?.priceRanges) ? raw.priceRanges : []) {
+    const name = label[Number(r.rooms)];
+    const p = Number(r.priceMin);
+    if (!name || !(p > 0)) continue;
+    if (!best.has(name) || best.get(name) > p) best.set(name, p);
+  }
+  return [...best].map(([k, v]) => `${k} от ${rub(v)}`);
+}
+
+function deadlinesText(raw) {
+  if (raw?.status === 'COMPLETED') return 'дома сданы';
+  const q = ['I', 'II', 'III', 'IV'];
+  const list = [...new Set((Array.isArray(raw?.buildings) ? raw.buildings : [])
+    .map((b) => b?.deadline)
+    .filter((d) => d && !Number.isNaN(Date.parse(d)))
+    .sort()
+    .map((d) => { const x = new Date(d); return `${q[Math.floor(x.getUTCMonth() / 3)]} кв. ${x.getUTCFullYear()}`; }))];
+  return list.length ? `сдача корпусов: ${list.join(', ')}` : null;
+}
+
+/**
+ * llms-full.txt — развёрнутая выжимка для нейропоиска: реквизиты, города, каждый ЖК с ценами по
+ * комнатности и сроками сдачи, как купить, частые вопросы. Только данные каталога и настроек сайта.
+ */
+export function buildLlmsFullTxt({ siteUrl, siteBrand, settings = {}, complexes = [], landings = [], homeFaq = [], howto = null, now = new Date() }) {
+  const str = (v) => (typeof v === 'string' ? v.trim() : '');
+  const date = new Date(now).toISOString().slice(0, 10);
+  const cities = [...new Set(complexes.map((c) => c.city).filter(Boolean))];
+  const L = [
+    `# ${siteBrand} — полная справка`,
+    '',
+    `> ${siteBrand} — агентство недвижимости в Анапе (Краснодарский край). Подбор квартир в новостройках ${cities.length ? cities.join(', ') : 'юга России'}, ипотека, сопровождение сделки, подбор земельных участков. Для покупателя новостройки услуги бесплатны.`,
+    '',
+    `Данные обновлены: ${date}. Цены и наличие — из выгрузок застройщиков, обновляются несколько раз в сутки; не являются публичной офертой.`,
+    '',
+    '## Компания',
+    `- Название: ${siteBrand} (также пишут «Юг Акцент», «ЮгАкцент»)`,
+  ];
+  const facts = [
+    ['Оператор', str(settings.legal_entity)],
+    ['ИНН', str(settings.inn)],
+    [str(settings.ogrn).length === 15 ? 'ОГРНИП' : 'ОГРН', str(settings.ogrn)],
+    ['Офис', str(settings.address)],
+    ['Часы работы', str(settings.work_hours)],
+    ['Телефон', str(settings.phone_main)],
+    ['Телефон (мобильный)', str(settings.phone_secondary)],
+    ['Почта', str(settings.email)],
+    ['Сайт', `${siteUrl}/`],
+  ];
+  for (const [k, v] of facts) if (v) L.push(`- ${k}: ${v}`);
+  const channels = [['Telegram', 'telegram_url'], ['MAX', 'max_url'], ['ВКонтакте', 'vk_url'], ['Дзен', 'dzen_url'], ['YouTube', 'youtube_url'], ['Rutube', 'rutube_url']]
+    .map(([n, k]) => [n, str(settings[k])])
+    .filter(([, v]) => /^https?:\/\//.test(v));
+  if (channels.length) L.push(`- Каналы: ${channels.map(([n, v]) => `${n} ${v}`).join(' · ')}`);
+  L.push('');
+
+  if (complexes.length) {
+    L.push('## Города');
+    for (const city of cities) {
+      const list = complexes.filter((c) => c.city === city);
+      const prices = list.map((c) => Number(c.priceFrom)).filter((x) => x > 0);
+      const flats = list.reduce((n, c) => n + (Number(c.count) || 0), 0);
+      const hub = landings.find((l) => l.h1 === `Новостройки ${{ Анапа: 'Анапы', Новороссийск: 'Новороссийска', Краснодар: 'Краснодара', Майкоп: 'Майкопа' }[city] || city}`);
+      L.push(`- ${city}: ${list.length} ЖК, квартир в продаже: ${flats.toLocaleString('ru-RU')}${prices.length ? `, цены от ${rub(Math.min(...prices))}` : ''}${hub ? ` — ${siteUrl}${hub.path}` : ''}`);
+    }
+    L.push('');
+    L.push('## Жилые комплексы');
+    for (const c of complexes) {
+      const raw = c.raw || {};
+      const builder = str(raw.content?.builderName) || str(raw.builder?.name);
+      L.push(`### ЖК «${c.name}», ${c.city || ''}`.trim());
+      L.push(`- Страница: ${siteUrl}/complex/${encodeURIComponent(c.slug)}`);
+      if (c.address) L.push(`- Адрес: ${c.address}`);
+      if (builder) L.push(`- Застройщик: ${builder}`);
+      if (raw.housingType === 'aparthotel') L.push('- Формат: апартаменты (гостиничный комплекс)');
+      const dl = deadlinesText(raw);
+      if (dl) L.push(`- Срок: ${dl}`);
+      if (Number(c.priceFrom) > 0) L.push(`- Цены: от ${rub(c.priceFrom)}${Number(c.priceTo) > Number(c.priceFrom) ? ` до ${rub(c.priceTo)}` : ''}`);
+      const rp = roomPrices(raw);
+      if (rp.length) L.push(`- По комнатности: ${rp.join('; ')}`);
+      if (Number(c.count) > 0) L.push(`- Квартир в продаже: ${c.count}`);
+      const tagline = str(raw.content?.tagline);
+      if (tagline) L.push(`- Коротко: ${tagline}`);
+      const highlights = Array.isArray(raw.content?.highlights) ? raw.content.highlights.map(str).filter(Boolean) : [];
+      if (highlights.length) L.push(`- Особенности: ${highlights.slice(0, 6).join('; ')}`);
+      L.push('');
+    }
+  }
+
+  if (howto?.steps?.length) {
+    L.push('## Как купить квартиру через агентство');
+    howto.steps.forEach((t, i) => L.push(`${i + 1}. ${t}`));
+    L.push(`Подробно: ${siteUrl}/kak-my-rabotaem`, '');
+  }
+  L.push('## Ипотека');
+  L.push(`- Для новостроек доступны семейная и базовая ипотека; ипотечный калькулятор и программы: ${siteUrl}/mortgage. Точную ставку подтверждает банк.`);
+  L.push('- На апартаменты льготные программы, как правило, не распространяются.', '');
+  L.push('## Земельные участки');
+  L.push(`- Подбор участков под ИЖС, садоводство и вложение по заявке: ${siteUrl}/uchastki`, '');
+
+  const faq = [...homeFaq, ...(howto?.faq || [])].filter((f) => f?.q && f?.a);
+  if (faq.length) {
+    L.push('## Частые вопросы');
+    for (const f of faq) L.push(`### ${f.q}`, f.a, '');
+  }
+  if (landings.length) {
+    L.push('## Подборки');
+    for (const l of landings) L.push(`- ${l.h1}: ${siteUrl}${l.path}`);
+    L.push('');
+  }
+  L.push('## Правовая информация');
+  L.push(`- Политика обработки персональных данных: ${siteUrl}/privacy`);
+  L.push(`- Пользовательское соглашение: ${siteUrl}/terms`);
+  L.push('');
+  return L.join('\n');
+}
+
 async function main() {
   if (process.env.SKIP_PRERENDER === '1') {
     console.log('[prerender-seo] SKIP_PRERENDER=1 — пропуск.');
@@ -731,7 +965,6 @@ async function main() {
   // На сервере домен передаёт deploy/yugaktsent/scripts/prerender-web.sh (из api.env); запасной — основной домен
   const siteUrl = trimSlash(process.env.VITE_PUBLIC_SITE_URL || process.env.PUBLIC_SITE_URL || 'https://www.ugakcent.ru');
   const siteBrand = (process.env.VITE_DEFAULT_BRAND || process.env.SITE_BRAND || 'Южный акцент').trim();
-  const sitemapIndexUrl = `${siteUrl}/api/v1/sitemap/sitemap-index.xml`;
   const apiBase = trimSlash(process.env.PRERENDER_API_BASE || `${siteUrl}/api/v1`);
   const maxComplex = Math.max(1, Math.min(5000, Number(process.env.PRERENDER_MAX_COMPLEX) || 500));
 
@@ -789,27 +1022,27 @@ async function main() {
     .map((k) => (k in settings ? settings[k] : defaultSocial[k]))
     .map((v) => (typeof v === 'string' ? v.trim() : ''))
     .filter((v) => /^https?:\/\//i.test(v));
+  const sv = (k) => (typeof settings[k] === 'string' ? settings[k].trim() : '');
+  // Вход для orgJsonLd (src/shared/seo/structured-seo.ts): реквизиты ИП, часы работы, весь регион
+  const orgInput = {
+    siteUrl,
+    brand: siteBrand,
+    legalName: ORG_NAME,
+    alternateNames: ['Юг Акцент', 'ЮгАкцент'],
+    legalEntity: sv('legal_entity') || null,
+    ogrn: /^\d{13,15}$/.test(sv('ogrn')) ? sv('ogrn') : null,
+    taxID: /^\d{10,12}$/.test(sv('inn')) ? sv('inn') : ORG_TAX_ID,
+    email: orgEmail,
+    sameAs: orgSameAs,
+    logo: `${siteUrl}/logo-yug-aktsent.png`,
+    phone: sv('phone_main') || null,
+    address: sv('address') || null,
+    city: 'Анапа',
+    areaServed: ['Анапа', 'Новороссийск', 'Краснодар', 'Майкоп'],
+    workHours: sv('work_hours') || null,
+  };
   if (ssrMod?.homeJsonLd) {
-    homeHtml = injectHead(
-      homeHtml,
-      jsonLdTag(
-        ssrMod.homeJsonLd({
-          siteUrl,
-          brand: siteBrand,
-          legalName: ORG_NAME,
-          taxID: ORG_TAX_ID,
-          email: orgEmail,
-          sameAs: orgSameAs,
-          logo: `${siteUrl}/og-default.jpg`,
-          phone: settings.phone_main || null,
-          address: settings.address || null,
-          city: 'Анапа',
-          areaServed: ['Анапа', 'Новороссийск', 'Краснодар', 'Майкоп'],
-        }),
-        'lg-seo-jsonld',
-        '/',
-      ),
-    );
+    homeHtml = injectHead(homeHtml, jsonLdTag(ssrMod.homeJsonLd(orgInput), 'lg-seo-jsonld', '/'));
   }
   // Частые вопросы главной (текст из настроек home_faq, пусто — стандартный список) — для поиска и ИИ-ответов
   if (ssrMod?.parseHomeFaq && ssrMod?.faqJsonLd) {
@@ -965,6 +1198,13 @@ async function main() {
     );
   }
 
+  let landings = [];
+  try {
+    landings = await writeLandingPages({ mod: ssrMod, baseHtml, siteUrl, siteBrand, apiBase, complexes, settings });
+  } catch (e) {
+    console.warn(`[prerender-seo] посадочные пропущены (${e.message}).`);
+  }
+
   if (ssrMod?.apartmentSeo && process.env.SKIP_APARTMENTS !== '1') {
     try {
       const n = await writeApartmentPages(apiBase, baseHtml, ssrMod, siteUrl, siteBrand);
@@ -1064,21 +1304,31 @@ async function main() {
       office && ['Офис', office],
       str(settings.work_hours) && ['Часы работы', str(settings.work_hours)],
     ].filter(Boolean);
-    const complexLinks = complexes.slice(0, 40).map((c) => [`/complex/${encodeURIComponent(c.slug)}`, `ЖК «${c.name}»${c.city ? `, ${c.city}` : ''}`]);
-    const org = {
-      '@context': 'https://schema.org',
-      '@type': 'RealEstateAgent',
-      '@id': `${siteUrl}/#org`,
-      name: ORG_NAME,
-      alternateName: ['Юг Акцент', 'ЮгАкцент'],
-      url: `${siteUrl}/`,
-      taxID: ORG_TAX_ID,
-      email: orgEmail,
-      ...(orgSameAs.length ? { sameAs: orgSameAs } : {}),
-      areaServed: ['Анапа', 'Новороссийск', 'Краснодар', 'Майкоп'],
-      ...(phone ? { telephone: phone } : {}),
-      ...(office ? { address: { '@type': 'PostalAddress', streetAddress: office, addressLocality: 'Анапа', addressCountry: 'RU' } } : {}),
+    const catalogStats = {
+      complexes: complexes.length,
+      flats: complexes.reduce((n, c) => n + (Number(c.count) || 0), 0),
+      cities: [...new Set(complexes.map((c) => c.city).filter(Boolean))],
+      date: new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' }),
     };
+    // Город и общие посадочные — в ссылки статических страниц (перелинковка)
+    const landingLinks = landings.filter((l) => /^\/novostroyki(\/[a-z]+)?$/.test(l.path) || l.path === '/uchastki').map((l) => [l.path, l.h1]);
+    const complexLinks = complexes.slice(0, 40).map((c) => [`/complex/${encodeURIComponent(c.slug)}`, `ЖК «${c.name}»${c.city ? `, ${c.city}` : ''}`]);
+    const org = ssrMod?.orgJsonLd
+      ? { '@context': 'https://schema.org', ...ssrMod.orgJsonLd(orgInput) }
+      : {
+          '@context': 'https://schema.org',
+          '@type': 'RealEstateAgent',
+          '@id': `${siteUrl}/#org`,
+          name: ORG_NAME,
+          alternateName: ['Юг Акцент', 'ЮгАкцент'],
+          url: `${siteUrl}/`,
+          taxID: ORG_TAX_ID,
+          email: orgEmail,
+          ...(orgSameAs.length ? { sameAs: orgSameAs } : {}),
+          areaServed: ['Анапа', 'Новороссийск', 'Краснодар', 'Майкоп'],
+          ...(phone ? { telephone: phone } : {}),
+          ...(office ? { address: { '@type': 'PostalAddress', streetAddress: office, addressLocality: 'Анапа', addressCountry: 'RU' } } : {}),
+        };
     const BODIES = {
       about: {
         h1: 'О компании «Южный акцент»',
@@ -1086,9 +1336,18 @@ async function main() {
         paragraphs: [
           'Помогаем выбрать жилой комплекс и квартиру под бюджет и цель покупки, показываем объекты, проверяем документы застройщика и сопровождаем сделку.',
           'Подбираем ипотечную программу и помогаем с одобрением. Консультация бесплатная.',
+          // Факты для нейропоиска — только из данных каталога и реквизитов в настройках
+          ...(catalogStats.complexes
+            ? [`В каталоге ${catalogStats.complexes} жилых комплексов${catalogStats.flats ? ` и ${catalogStats.flats.toLocaleString('ru-RU')} квартир в продаже` : ''} (${catalogStats.cities.join(', ')}); данные застройщиков на ${catalogStats.date}.`]
+            : []),
         ],
-        facts: contactFacts,
-        links: [['/catalog', 'Новостройки'], ['/mortgage', 'Ипотека'], ['/contacts', 'Контакты']],
+        facts: [
+          ...contactFacts,
+          ...(str(settings.legal_entity) ? [['Оператор', str(settings.legal_entity)]] : []),
+          ...(str(settings.inn) ? [['ИНН', str(settings.inn)]] : []),
+          ...(str(settings.ogrn) ? [[str(settings.ogrn).length === 15 ? 'ОГРНИП' : 'ОГРН', str(settings.ogrn)]] : []),
+        ],
+        links: [['/catalog', 'Новостройки'], ['/kak-my-rabotaem', 'Как мы работаем'], ['/mortgage', 'Ипотека'], ['/contacts', 'Контакты'], ...landingLinks],
         ld: org,
       },
       contacts: {
@@ -1100,7 +1359,7 @@ async function main() {
           `Подбираем квартиры в новостройках ${SERVICE_AREA_GENITIVE}, записываем на показ, помогаем с ипотекой и сопровождаем сделку.`,
         ],
         facts: contactFacts,
-        links: [['/catalog', 'Новостройки'], ['/mortgage', 'Ипотека'], ['/about', 'О компании'], ...complexLinks.slice(0, 16)],
+        links: [['/catalog', 'Новостройки'], ['/mortgage', 'Ипотека'], ['/about', 'О компании'], ['/kak-my-rabotaem', 'Как мы работаем'], ...landingLinks, ...complexLinks.slice(0, 16)],
         ld: org,
       },
       mortgage: {
@@ -1111,7 +1370,7 @@ async function main() {
           'Программы: семейная ипотека (ставка зависит от числа детей: 10% — один ребёнок, 8% — двое, 6% — трое и больше) и базовая ипотека. Точную ставку подтверждает банк — менеджер поможет подать заявку.',
         ],
         facts: contactFacts.slice(0, 1),
-        links: [['/catalog', 'Новостройки с ценами']],
+        links: [['/catalog', 'Новостройки с ценами'], ...landingLinks],
       },
       map: {
         h1: 'Новостройки на карте',
@@ -1130,7 +1389,7 @@ async function main() {
       'catalog/apartments': {
         h1: 'Квартиры в новостройках',
         lead: `Квартиры в новостройках ${SERVICE_AREA_GENITIVE}: студии, 1-, 2- и 3-комнатные с ценами застройщиков.`,
-        links: complexLinks,
+        links: [...landings.filter((l) => l.kind === 'rooms').map((l) => [l.path, l.h1]), ...complexLinks],
       },
     };
     for (const [rel, title, description] of STATIC_PAGES) {
@@ -1192,29 +1451,29 @@ async function main() {
       '/personal-data-consent',
       ...experts.map((e) => `/experts/${e.slug}`),
       ...newsSlugs.map((slug) => `/news/${encodeURIComponent(slug)}`),
+      ...landings.map((l) => l.path),
     ],
   );
   writeAtomic(path.join(distDir, 'sitemap.xml'), sitemap);
 
-  writeAtomic(path.join(distDir, 'llms.txt'), buildLlmsTxt({ siteUrl, siteBrand, settings, complexes, experts, hasNews: newsSlugs.length > 0, news: newsItems }));
+  const llmsInput = { siteUrl, siteBrand, settings, complexes, experts, hasNews: newsSlugs.length > 0, news: newsItems, landings, now: new Date() };
+  writeAtomic(path.join(distDir, 'llms.txt'), buildLlmsTxt(llmsInput));
+  let howto = null;
+  try {
+    const def = ssrMod?.landingDefs?.().find((d) => d.kind === 'howto');
+    const p = def ? ssrMod.buildLanding(def, [], { siteUrl, brand: siteBrand, address: settings.address || null, workHours: settings.work_hours || null }) : null;
+    howto = p ? { steps: p.sections[0]?.items || [], faq: p.faq } : null;
+  } catch { /* без раздела «Как купить» */ }
+  writeAtomic(path.join(distDir, 'llms-full.txt'), buildLlmsFullTxt({ ...llmsInput, howto, homeFaq: ssrMod?.parseHomeFaq ? ssrMod.parseHomeFaq(settings.home_faq) : [] }));
 
-  const robots = `User-agent: *
-Allow: /
+  // IndexNow (Яндекс, Bing): файл ключа в корне сайта — ключ из настройки indexnow_key («Аналитика»)
+  const indexNowKey = typeof settings.indexnow_key === 'string' ? settings.indexnow_key.trim() : '';
+  if (/^[A-Za-z0-9-]{8,128}$/.test(indexNowKey)) writeAtomic(path.join(distDir, `${indexNowKey}.txt`), indexNowKey);
 
-# Служебные разделы: в поиске им делать нечего
-Disallow: /admin
-Disallow: /login
-Disallow: /favorites
-Disallow: /compare
-Disallow: /presentation/
-Disallow: /selections/
-
-Sitemap: ${sitemapIndexUrl}
-Sitemap: ${siteUrl}/sitemap.xml
-`;
+  const robots = buildRobotsTxt(siteUrl);
   writeAtomic(path.join(distDir, 'robots.txt'), robots);
 
-  console.log('[prerender-seo] Готово: index.html, catalog/, complex/*/, experts/*/, sitemap.xml, robots.txt, llms.txt');
+  console.log('[prerender-seo] Готово: index.html, catalog/, complex/*/, experts/*/, novostroyki/*, uchastki/*, sitemap.xml, robots.txt, llms.txt, llms-full.txt');
 }
 
 // Запуск только как скрипта: при импорте (тесты) main не выполняется
