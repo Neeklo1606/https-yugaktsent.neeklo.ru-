@@ -2,6 +2,7 @@ import Reveal from '@/shared/components/Reveal';
 import CountUp from '@/shared/components/CountUp';
 import { useHomeCityStats } from '@/redesign/hooks/useHomeBlocks';
 import { useSiteBrand } from '@/redesign/hooks/useSiteBrand';
+import { cn } from '@/lib/utils';
 import { typo } from '@/shared/lib/typography';
 
 /**
@@ -28,7 +29,7 @@ const HomeWhyUsSection = () => {
     ? [
         { value: stats.flats, label: 'квартир в продаже сейчас' },
         { value: stats.complexes, label: 'жилых комплексов в каталоге' },
-        { value: stats.cities.length, label: stats.cities.length === 1 ? 'город края' : 'города юга' },
+        { value: stats.cities.length, label: stats.cities.length === 1 ? 'город юга' : 'города юга' },
         { value: stats.builders, label: 'застройщиков в каталоге' },
       ].filter((t) => t.value > 0)
     : null;
@@ -39,15 +40,15 @@ const HomeWhyUsSection = () => {
         <div className="max-w-[720px]">
           <p className="text-sm font-medium text-background/60">{shortName}</p>
           <h2 id="home-why-title" className="text-section-title mt-2 max-sm:text-[1.375rem]">
-            {typo('Весь рынок новостроек юга — в одном окне')}
+            {typo('Новостройки юга от застройщиков — в одном каталоге')}
           </h2>
           <p className="mt-3 text-[16px] leading-relaxed text-background/70 sm:text-[17px]">
-            {typo('Цены и наличие приходят из фидов застройщиков, поэтому в каталоге — то, что действительно продаётся. Ведём покупателя от подбора до ключей.')}
+            {typo('Цены и наличие приходят из фидов застройщиков и обновляются несколько раз в сутки. Ведём покупателя от подбора до ключей.')}
           </p>
         </div>
 
         {/* Цифры каталога: место зарезервировано, пока данные грузятся — без сдвига страницы */}
-        <dl className="mt-8 grid min-h-[196px] grid-cols-2 gap-px overflow-hidden rounded-2xl bg-background/10 sm:min-h-[116px] lg:mt-10 lg:grid-cols-4">
+        <dl className={cn('mt-8 grid min-h-[196px] grid-cols-2 gap-px overflow-hidden rounded-2xl bg-background/10 sm:min-h-[116px] lg:mt-10', tiles?.length === 3 ? 'sm:grid-cols-3 max-sm:[&>:first-child]:col-span-2' : 'lg:grid-cols-4')}>
           {(tiles ?? Array.from({ length: 4 }, () => null)).map((t, i) => (
             <div key={i} className="flex flex-col justify-between gap-2 bg-foreground p-4 sm:p-6">
               <dt className="order-2 text-[13px] leading-snug text-background/60 sm:text-sm">{t?.label ?? ' '}</dt>

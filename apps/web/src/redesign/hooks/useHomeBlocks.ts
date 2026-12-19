@@ -60,6 +60,7 @@ export type HomeCityStat = {
   flats: number;
   /** Минимальная цена квартиры среди ЖК города, ₽ (как «от» на карточках) */
   priceFrom: number | null;
+  /** 0 — застройщик известен не у всех ЖК, число не показываем */
   builders: number;
 };
 
@@ -72,32 +73,40 @@ export function useHomeCityStats(): { cities: HomeCityStat[]; builders: number; 
   return useMemo(() => {
     const rows = data?.data ?? [];
     if (rows.length === 0) return null;
-    const byRegion = new Map<number, { stat: HomeCityStat; builders: Set<string> }>();
+    const byRegion = new Map<number, { stat: HomeCityStat; builders: Set<string>; unknownBuilder: boolean }>();
     const allBuilders = new Set<string>();
+    let unknownBuilder = false;
     for (const b of rows) {
       const region = b.region;
       if (!region?.id || !region.name) continue;
       let entry = byRegion.get(region.id);
       if (!entry) {
-        entry = { stat: { regionId: region.id, name: region.name, complexes: 0, flats: 0, priceFrom: null, builders: 0 }, builders: new Set() };
+        entry = { stat: { regionId: region.id, name: region.name, complexes: 0, flats: 0, priceFrom: null, builders: 0 }, builders: new Set(), unknownBuilder: false };
         byRegion.set(region.id, entry);
       }
       entry.stat.complexes += 1;
       entry.stat.flats += b._count?.listings ?? 0;
       const min = complexMinPrice(mapApiBlockListRowToResidentialComplex(b));
       if (min != null && (entry.stat.priceFrom == null || min < entry.stat.priceFrom)) entry.stat.priceFrom = min;
-      const builder = b.builder?.name?.trim();
-      if (builder) {
-        entry.builders.add(builder);
-        allBuilders.add(builder);
+      // Застройщик: из справочника, иначе текстом из карточки ЖК (как в посадочных)
+      const content = (b as { content?: { builderName?: unknown } | null }).content;
+      const builder = b.builder?.name?.trim() || (typeof content?.builderName === 'string' ? content.builderName : '');
+      // «ГК ССК (ООО СЗ …)» и «ГК ССК» — один застройщик
+      const builderKey = builder.replace(/\s*\(.*$/, '').trim();
+      if (builderKey) {
+        entry.builders.add(builderKey);
+        allBuilders.add(builderKey);
+      } else {
+        entry.unknownBuilder = true;
+        unknownBuilder = true;
       }
     }
-    const cities = [...byRegion.values()].map(({ stat, builders }) => ({ ...stat, builders: builders.size }));
+    const cities = [...byRegion.values()].map(({ stat, builders, unknownBuilder: u }) => ({ ...stat, builders: u ? 0 : builders.size }));
     const rank = (n: string) => (CITY_ORDER.indexOf(n) + 99) % 99;
     cities.sort((a, z) => rank(a.name) - rank(z.name) || a.name.localeCompare(z.name, 'ru'));
     return {
       cities,
-      builders: allBuilders.size,
+      builders: unknownBuilder ? 0 : allBuilders.size,
       complexes: cities.reduce((s, c) => s + c.complexes, 0),
       flats: cities.reduce((s, c) => s + c.flats, 0),
     };

@@ -29,7 +29,7 @@ type Props = {
   /** null — без своего заголовка: когда над калькулятором уже есть заголовок раздела */
   title?: string | null;
   /**
-   * Кнопка «Получить одобрение»; без обработчика кнопку не рисуем.
+   * Кнопка «Подобрать ипотеку»; без обработчика кнопку не рисуем.
    * Аргумент — параметры расчёта одной строкой, для комментария к заявке.
    */
   onLead?: (summary: string) => void;
@@ -357,6 +357,8 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
             <p className="mt-1.5 text-foreground">{typo('Ставку по IT-ипотеке уточним в банках. Введите ставку из предложения банка в поле «Ставка» — или оставьте заявку.')}</p>
           ) : null}
           {pickedNote ? <p className="mt-1.5">{typo(pickedNote)}</p> : null}
+          {/* Под кнопками программ, а не над ними: иначе при переключении они уезжают из-под пальца */}
+          {familyTermNote ? <p className="mt-1.5">{typo(familyTermNote)}</p> : null}
         </div>
       ) : null}
     </div>
@@ -447,7 +449,6 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
           className={rangeClass}
           style={fillStyle(years, 1, 30)}
         />
-        {familyTermNote ? <p className="mt-1 text-xs text-muted-foreground">{familyTermNote}</p> : null}
       </Field>
 
       {programPicker}
@@ -574,11 +575,11 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
             className="press mt-5 h-12 w-full bg-background text-[15px] font-semibold text-foreground hover:bg-background/90"
           >
             <BadgeCheck className="h-[18px] w-[18px]" aria-hidden />
-            Получить одобрение
+            Подобрать ипотеку
           </Button>
           <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-background/60">
             <Briefcase className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            {typo('Ипотечный специалист подаст заявку в несколько банков. Решение принимает банк.')}
+            {typo('Ипотечный специалист поможет подать заявку в банки. Решение принимает банк.')}
           </p>
         </>
       ) : null}

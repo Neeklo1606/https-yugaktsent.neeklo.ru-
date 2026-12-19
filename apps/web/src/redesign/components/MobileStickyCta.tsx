@@ -12,8 +12,8 @@ const CTA_BY_PATH: Record<string, { label: string; context: ConsultationContext 
     context: { surface: 'home', source: 'Телефон: плавающая кнопка', title: 'Подобрать квартиру', requestType: 'SELECTION' },
   },
   '/mortgage': {
-    label: 'Получить одобрение',
-    context: { surface: 'home', source: 'Ипотека: плавающая кнопка', title: 'Получить одобрение ипотеки', requestType: 'MORTGAGE' },
+    label: 'Подобрать ипотеку',
+    context: { surface: 'home', source: 'Ипотека: плавающая кнопка', title: 'Подобрать ипотеку', requestType: 'MORTGAGE' },
   },
 };
 

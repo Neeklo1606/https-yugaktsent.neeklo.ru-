@@ -25,7 +25,7 @@ const CITY_NOTE: Record<string, string> = {
   Анапа: 'Курорт с песчаными пляжами: квартиры для жизни у моря и под сдачу.',
   Новороссийск: 'Портовый город в бухте: море, горы и работа круглый год.',
   Краснодар: 'Столица края: работа, университеты, вся городская инфраструктура.',
-  Майкоп: 'Спокойный город у гор, столица Адыгеи: цены ниже, чем на побережье.',
+  Майкоп: 'Спокойный город у гор, столица Адыгеи.',
 };
 
 // Проекция схемы: равнопромежуточная с поправкой на широту, viewBox 600×300
@@ -112,7 +112,7 @@ const HomeCitiesSection = () => {
         <p className="text-lead mt-2">{typo('Выберите город — покажем, сколько ЖК и квартир сейчас в продаже и почём.')}</p>
       </div>
 
-      <div className="grid overflow-hidden rounded-3xl border border-border bg-card lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl border border-border bg-card lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         {/* Схема края */}
         <div className="relative bg-[hsl(var(--primary)/0.04)]">
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Схема: ${onMap.map((c) => c.name).join(', ')}`}>
@@ -192,7 +192,7 @@ const HomeCitiesSection = () => {
         </div>
 
         {/* Карточка выбранного города */}
-        {active ? <CityPanel key={active.regionId} city={active} /> : null}
+        {active ? <CityPanel city={active} /> : null}
       </div>
     </section>
   );
@@ -202,12 +202,12 @@ function CityPanel({ city }: { city: HomeCityStat }) {
   const href = `/catalog?region_id=${city.regionId}`;
   const note = CITY_NOTE[city.name];
   return (
-    <div className="hc-panel flex flex-col p-5 sm:p-7" aria-live="polite">
+    <div className="flex flex-col p-5 sm:p-7" aria-live="polite">
       <p className="text-sm font-medium text-muted-foreground">Новостройки</p>
       <h3 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">{city.name}</h3>
-      {note ? <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{typo(note)}</p> : null}
+      {note ? <p className="mt-2 min-h-[3.25em] text-[15px] leading-relaxed text-muted-foreground">{typo(note)}</p> : null}
 
-      <dl className="mt-5 grid grid-cols-3 gap-2.5">
+      <dl className={cn('mt-5 grid gap-2.5', city.builders ? 'grid-cols-3' : 'grid-cols-2')}>
         <div className="rounded-2xl bg-surface-soft p-3">
           <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Building2 className="h-3.5 w-3.5" aria-hidden />
@@ -222,13 +222,13 @@ function CityPanel({ city }: { city: HomeCityStat }) {
           </dt>
           <dd className="mt-1 text-[22px] font-semibold tabular-nums leading-none">{nf(city.flats)}</dd>
         </div>
-        <div className="rounded-2xl bg-surface-soft p-3">
+        {city.builders ? <div className="rounded-2xl bg-surface-soft p-3">
           <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Users className="h-3.5 w-3.5" aria-hidden />
             Застройщ.
           </dt>
-          <dd className="mt-1 text-[22px] font-semibold tabular-nums leading-none">{city.builders || '—'}</dd>
-        </div>
+          <dd className="mt-1 text-[22px] font-semibold tabular-nums leading-none">{city.builders}</dd>
+        </div> : null}
       </dl>
 
       {city.priceFrom != null ? (

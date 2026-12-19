@@ -72,8 +72,8 @@ const RedesignIndex = () => {
         <section className="container-page section-y" aria-hidden>
           <div className="mb-5 h-11 w-56 animate-pulse rounded-xl bg-muted lg:mb-7" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className={`h-[519px] animate-pulse rounded-card bg-muted lg:h-[504px] ${i > 0 ? 'hidden sm:block' : ''} ${i > 1 ? 'sm:hidden lg:block' : ''} ${i > 2 ? 'lg:hidden xl:block' : ''}`} />
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className={`h-[448px] animate-pulse rounded-card bg-muted sm:h-[483px] lg:h-[459px] ${i > 0 ? 'hidden sm:block' : ''} ${i > 1 ? 'sm:hidden lg:block' : ''}`} />
             ))}
           </div>
         </section>
@@ -82,11 +82,11 @@ const RedesignIndex = () => {
       )}
 
       {/* Ниже первых экранов — собираются по мере прокрутки (быстрее первая загрузка на телефоне) */}
-      {/* Квартиры: указатель по комнатности + планировки — один блок вместо «Квартир в продаже» и «Купить квартиру» */}
       {/* Города края на схеме: реальные ЖК, квартиры и цены по каждому городу (12.2026) */}
       <DeferredSection minHeight={760}>
         <HomeCitiesSection />
       </DeferredSection>
+      {/* Квартиры: указатель по комнатности + планировки — один блок вместо «Квартир в продаже» и «Купить квартиру» */}
       <DeferredSection minHeight={880}>
         <HomeApartmentsSection />
       </DeferredSection>
