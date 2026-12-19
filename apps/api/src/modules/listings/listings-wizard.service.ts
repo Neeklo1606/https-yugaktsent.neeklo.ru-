@@ -493,7 +493,8 @@ export class ListingsWizardService {
             landCategory: listing.land.landCategory ?? '',
             permittedUse: listing.land.permittedUse ?? '',
             cadastralNumber: listing.land.cadastralNumber ?? '',
-            hasCommunications: listing.land.hasCommunications ?? false,
+            // Старый общий флажок нужен только записям без списка: иначе снятые галочки возвращались бы
+            hasCommunications: !listing.land.communications.length && (listing.land.hasCommunications ?? false),
             ...Object.fromEntries(
               LAND_COMMUNICATION_FIELDS.map((c) => [c.field, (listing.land?.communications ?? []).includes(c.value)]),
             ),

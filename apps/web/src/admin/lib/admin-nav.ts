@@ -12,7 +12,9 @@ import {
   KeyRound,
   LayoutDashboard,
   Newspaper,
+  Send,
   Settings,
+  Share2,
   Sparkles,
   UserCircle,
   Users,
@@ -52,8 +54,11 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     ],
   },
   {
-    title: 'Источники данных',
-    items: [{ to: '/admin/data-sources', label: 'Фиды и источники', icon: Database, roles: ['admin', 'editor'] }],
+    title: 'Фиды и выгрузки',
+    items: [
+      { to: '/admin/data-sources', label: 'Фиды и источники', icon: Database, roles: ['admin', 'editor'] },
+      { to: '/admin/export-feeds', label: 'Выгрузка на площадки', icon: Share2, roles: ['admin', 'editor'] },
+    ],
   },
   {
     title: 'Заявки',
@@ -71,6 +76,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     title: 'Интеграции',
     items: [
+      { to: '/admin/crm-connect', label: 'CRM и уведомления', icon: Send, roles: ['admin'] },
       { to: '/admin/integrations', label: 'Ключи и подключения', icon: KeyRound, roles: ['admin'] },
       { to: '/admin/telegram-notify', label: 'Telegram-уведомления', icon: BellRing, roles: ['admin'] },
       { to: '/admin/settings/ai', label: 'Нейросети', icon: Sparkles, roles: ['admin'] },

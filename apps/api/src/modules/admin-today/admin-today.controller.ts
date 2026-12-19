@@ -18,6 +18,8 @@ export class AdminTodayController {
   @ApiOperation({ summary: 'Сводка «Что сделать сегодня»' })
   async today(@CurrentUser('role') role: string) {
     const isStaff = ['admin', 'editor', 'manager'].includes(role);
+    // Страница «CRM и уведомления» открыта только администратору — остальным не даём ссылку в тупик
+    const isAdmin = role === 'admin';
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const day = new Date(Date.now() - 24 * 3600 * 1000);
@@ -86,9 +88,9 @@ export class AdminTodayController {
     const v = Object.fromEntries(settings.map((s) => [s.key, (s.value ?? '').trim()]));
     const hints: Hint[] = [];
     if (newCount > 0) hints.push({ id: 'requests', text: `Новых заявок без ответа: ${newCount}. Чем быстрее звонок, тем выше шанс сделки.`, to: '/admin/requests?status=NEW', action: 'Открыть заявки' });
-    if (isStaff && failedDeliveries > 0)
+    if (isAdmin && failedDeliveries > 0)
       hints.push({ id: 'crm-failed', text: `За сутки ${failedDeliveries} заявок не дошли до CRM или мессенджера.`, to: '/admin/crm-connect', action: 'Повторить отправку' });
-    if (isStaff && !v.lead_webhook_url && !v.topnlab_appkey && !v.bitrix24_webhook_url && !v.amocrm_token)
+    if (isAdmin && !v.lead_webhook_url && !v.topnlab_appkey && !v.bitrix24_webhook_url && !v.amocrm_token)
       hints.push({ id: 'crm-none', text: 'Заявки пока никуда не дублируются. Подключите CRM — это займёт 3 минуты.', to: '/admin/crm-connect', action: 'Подключить CRM' });
     if (manualNoPhoto > 0) hints.push({ id: 'no-photo', text: `Объектов без фото на сайте: ${manualNoPhoto}. Без фото площадки их не примут.`, to: '/admin/my-listings', action: 'Добавить фото' });
     if (wizardDrafts > 0) hints.push({ id: 'drafts', text: `Незавершённых черновиков объектов: ${wizardDrafts}.`, to: '/admin/my-listings', action: 'Дозаполнить' });

@@ -23,6 +23,8 @@ export function draftToServerPayload(draft: ListingWizardDraft): WizardServerPay
     mainPhotoUrl: draft.mainPhotoUrl,
     extraPhotoUrls: draft.extraPhotoUrls,
     planUrl: draft.planUrl,
+    title: draft.title,
+    description: draft.description,
     seller: {
       fullName: draft.seller.fullName,
       phone: draft.seller.phone,
@@ -81,6 +83,9 @@ export function serverPayloadToDraft(
     mainPhotoUrl: payload.mainPhotoUrl,
     extraPhotoUrls: [...payload.extraPhotoUrls],
     planUrl: payload.planUrl,
+    title: payload.title ?? '',
+    // Старые черновики домов хранили описание внутри параметров дома
+    description: payload.description || String(payload.house?.description ?? ''),
     seller: { ...emptySellerForm, ...payload.seller },
   };
 }
