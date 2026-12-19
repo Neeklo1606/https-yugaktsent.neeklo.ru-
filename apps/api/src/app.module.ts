@@ -14,6 +14,7 @@ import { BlocksModule } from './modules/blocks/blocks.module';
 import { BuildingsModule } from './modules/buildings/buildings.module';
 import { ListingsModule } from './modules/listings/listings.module';
 import { RequestsModule } from './modules/requests/requests.module';
+import { TelegramBotModule } from './modules/telegram-bot/telegram-bot.module';
 import { CrmNotificationsModule } from './modules/crm-notifications/crm-notifications.module';
 import { ContentModule } from './modules/content/content.module';
 import { UsersModule } from './modules/users/users.module';
@@ -64,6 +65,7 @@ import { CspReportModule } from './modules/csp-report/csp-report.module';
     ListingsModule,
     CrmNotificationsModule,
     RequestsModule,
+    TelegramBotModule,
     ContentModule,
     UsersModule,
     AuditModule,
