@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, SiteSettingFieldType } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AiSettingsService } from '../../ai-settings/ai-settings.service';
 import { AiRewriteService } from '../../ai-settings/ai-rewrite.service';
 import type { AiRuntimeConfig } from '../../ai-settings/ai-engines';
+import { IndexNowService } from '../../sitemap/indexnow.service';
 import { NewsCrosspostService } from '../news-crosspost.service';
 import { NEWS_CROSSPOST_SETTING_KEYS, newsHtmlToPlain, normalizeTelegramChatId, normalizeMaxChatId } from '../news-crosspost.util';
 import { normalizeVkGroupRef } from '../news-vk.util';
@@ -103,6 +104,7 @@ export class NewsAutomationService implements OnModuleInit, OnModuleDestroy {
     private readonly aiSettings: AiSettingsService,
     private readonly ai: AiRewriteService,
     private readonly crosspost: NewsCrosspostService,
+    @Optional() private readonly indexNow?: IndexNowService,
   ) {}
 
   onModuleInit() {
@@ -495,6 +497,7 @@ export class NewsAutomationService implements OnModuleInit, OnModuleDestroy {
     if (opts.publish) {
       await this.prisma.newsPublishLog.create({ data: { newsId: row.id, target: 'website', success: true } }).catch(() => undefined);
       this.crosspost.dispatchAuto(row.id);
+      void this.indexNow?.submit([`/news/${encodeURIComponent(row.slug)}`, '/news'], 'news_automation');
     }
     return { id: row.id, slug: row.slug, title: row.title, published: row.isPublished };
   }
