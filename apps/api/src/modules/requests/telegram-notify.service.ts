@@ -18,6 +18,7 @@ import { UsersService } from '../users/users.service';
 import { RequestEventsService } from './request-events.service';
 import { AttentionRoutingService } from '../crm-notifications/attention-routing.service';
 import { MENU_LABELS } from '../telegram-bot/bot-dialog';
+import { clientBotEnabled } from '../telegram-bot/client-bot-switch';
 
 function escapeHtml(s: string): string {
   return s
@@ -352,12 +353,33 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
       } else if (callback?.id) {
         const token = await this.getCachedBotToken();
         if (token) await this.answerCallback(token, callback.id, '');
+      } else {
+        await this.replyClientBotClosed(update);
       }
     } catch (e) {
       this.logger.warn(
         `Telegram webhook handle error: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
+  }
+
+  /**
+   * Клиентский режим выключен (TELEGRAM_CLIENT_BOT): посторонним — только ссылка на сайт.
+   * Имя и телефон в чате не спрашиваем и присланный контакт не обрабатываем.
+   */
+  private async replyClientBotClosed(update: unknown) {
+    const raw = (update as { message?: { chat?: { id?: unknown; type?: string } } } | null)?.message;
+    const chatId = this.toBigInt(raw?.chat?.id);
+    if (!chatId || (raw?.chat?.type && raw.chat.type !== 'private')) return;
+    const token = await this.getCachedBotToken();
+    if (!token) return;
+    await this.sendMessage(
+      token,
+      chatId,
+      `Этот бот сейчас работает для сотрудников агентства. Подобрать квартиру и оставить заявку можно на сайте: ${this.publicSiteUrl}`,
+      undefined,
+      this.quickMenu(),
+    );
   }
 
   private async linkTelegramAccount(
@@ -1042,6 +1064,18 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
   private async ensureBotCommandsConfigured() {
     const token = await this.getCachedBotToken();
     if (!token) return;
+    if (!clientBotEnabled()) {
+      await this.telegramApi(token, 'setMyCommands', {
+        commands: [{ command: 'admin', description: 'Доступ для сотрудников' }],
+      });
+      await this.telegramApi(token, 'setMyDescription', {
+        description: `Служебный бот агентства недвижимости «Южный акцент». Подбор квартир и заявки — на сайте ${this.publicSiteUrl}`,
+      });
+      await this.telegramApi(token, 'setMyShortDescription', {
+        short_description: 'Служебный бот агентства недвижимости «Южный акцент»',
+      });
+      return;
+    }
     await this.telegramApi(token, 'setMyCommands', {
       commands: [
         { command: 'start', description: 'Главное меню' },
@@ -1143,7 +1177,9 @@ export class TelegramNotifyService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Нижнее меню — то же, что у клиентского режима бота (тексты кнопок разбирает telegram-bot). */
-  private quickMenu() {
+  private quickMenu(): Record<string, unknown> {
+    // Клиентский режим выключен — убираем и старую клавиатуру, оставшуюся в открытых чатах
+    if (!clientBotEnabled()) return { remove_keyboard: true };
     return {
       keyboard: [
         [{ text: MENU_LABELS.pick }, { text: MENU_LABELS.blocks }],

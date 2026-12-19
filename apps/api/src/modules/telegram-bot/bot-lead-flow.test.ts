@@ -1,3 +1,4 @@
+import { TelegramClientBotService } from './telegram-client-bot.service';
 import { describe, expect, it, vi } from 'vitest';
 import type { Request as DbRequest } from '@prisma/client';
 import { RequestsService } from '../requests/requests.service';
@@ -144,6 +145,41 @@ describe('TelegramNotifyService: служебный режим и клиентс
       callback_query: { id: 'c2', data: 'pk', from: { id: 7 }, message: { message_id: 1, chat: { id: 7 } } },
     });
     expect(client.handleUpdate).toHaveBeenCalledTimes(4);
+  });
+
+  it('клиентский режим выключен: посторонний получает ссылку на сайт, контакт не обрабатывается, /admin работает', async () => {
+    const { notify, prisma, sent } = makeNotify();
+    (notify as unknown as { clientHandler: null }).clientHandler = null;
+    await notify.handleWebhookUpdate(msg('/start'));
+    await notify.handleWebhookUpdate({ message: { chat: { id: 7, type: 'private' }, contact: { phone_number: '79180000000' } } });
+    expect(sent).toHaveLength(2);
+    for (const s of sent) {
+      expect(String(s.body.text)).toContain('для сотрудников');
+      expect(JSON.stringify(s.body)).not.toContain('request_contact');
+      expect(s.body.reply_markup).toEqual({ remove_keyboard: true });
+    }
+    await notify.handleWebhookUpdate({ message: { chat: { id: -5, type: 'group' }, from: { id: 7 }, text: 'привет' } });
+    expect(sent).toHaveLength(2);
+    await notify.handleWebhookUpdate(msg('/admin'));
+    expect(prisma.telegramNotifyAccessRequest.create).toHaveBeenCalledOnce();
+  });
+
+  it('TELEGRAM_CLIENT_BOT: без настройки клиентский режим не регистрируется, с 1 — регистрируется', () => {
+    const before = process.env.TELEGRAM_CLIENT_BOT;
+    const start = () => {
+      const setClientHandler = vi.fn();
+      new TelegramClientBotService({ setClientHandler } as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never).onModuleInit();
+      return setClientHandler;
+    };
+    try {
+      delete process.env.TELEGRAM_CLIENT_BOT;
+      expect(start()).not.toHaveBeenCalled();
+      process.env.TELEGRAM_CLIENT_BOT = '1';
+      expect(start()).toHaveBeenCalledOnce();
+    } finally {
+      if (before === undefined) delete process.env.TELEGRAM_CLIENT_BOT;
+      else process.env.TELEGRAM_CLIENT_BOT = before;
+    }
   });
 
   it('botApi: ошибка 400 не повторяется и возвращает описание', async () => {

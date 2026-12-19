@@ -9,6 +9,7 @@ import { QueryListingsDto } from '../listings/dto/query-listings.dto';
 import { BlocksService } from '../blocks/blocks.service';
 import { QueryBlocksDto } from '../blocks/dto/query-blocks.dto';
 import { RegionsService } from '../regions/regions.service';
+import { clientBotEnabled } from './client-bot-switch';
 import { BotSessionStore } from './bot-session.store';
 import { roomShortLabel, type BotBlock, type BotListing } from './bot-dialog';
 import { ClientBotEngine, type BotCatalog, type CatalogPage } from './client-bot.engine';
@@ -36,6 +37,10 @@ export class TelegramClientBotService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
+    if (!clientBotEnabled()) {
+      this.logger.log('Клиентский режим бота выключен (TELEGRAM_CLIENT_BOT)');
+      return;
+    }
     this.engine = new ClientBotEngine({
       transport: { call: (method, body) => this.notify.botApi(method, body) },
       catalog: this.catalog(),
