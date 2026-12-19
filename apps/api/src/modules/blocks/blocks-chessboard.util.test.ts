@@ -96,3 +96,12 @@ describe('sanitizeBlockContent', () => {
     expect(sanitizeBlockContent({ galleryKinds: ['x'] }).galleryKinds).toBeUndefined();
   });
 });
+
+describe('номера ЖК на площадках', () => {
+  it('сохраняются только цифровые', () => {
+    expect(sanitizeBlockContent({ avitoDevelopmentId: ' 123 ', cianJkId: 456, yandexBuildingId: '<b>7</b>' })).toEqual({
+      avitoDevelopmentId: '123',
+      cianJkId: '456',
+    });
+  });
+});

@@ -21,7 +21,13 @@ export type BlockContent = {
   builderName?: string;
   /** Проектные декларации: подпись («Литер 1») и ссылка на наш.дом.рф */
   declarations?: { label: string; url?: string }[];
+  /** Номера ЖК в справочниках площадок — без них новостройку не примут (см. export-feeds) */
+  avitoDevelopmentId?: string;
+  cianJkId?: string;
+  yandexBuildingId?: string;
 };
+
+export const MARKETPLACE_ID_KEYS = ['avitoDevelopmentId', 'cianJkId', 'yandexBuildingId'] as const;
 
 export const GALLERY_KINDS = ['exterior', 'interior', 'construction', 'plan'] as const;
 export type GalleryKind = (typeof GALLERY_KINDS)[number];
@@ -100,6 +106,11 @@ export function sanitizeBlockContent(raw: unknown): BlockContent {
       .filter((x) => x.label)
       .slice(0, 30);
     if (decl.length) out.declarations = decl;
+  }
+  for (const k of MARKETPLACE_ID_KEYS) {
+    const v = r[k];
+    const s = typeof v === 'number' ? String(v) : cleanText(v, 20);
+    if (/^\d{1,20}$/.test(s)) out[k] = s;
   }
   return out;
 }

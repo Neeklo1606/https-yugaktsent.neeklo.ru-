@@ -69,6 +69,9 @@ export default function AdminBlockEditor() {
     highlights: '',
     builderName: '',
     declarations: '',
+    avitoDevelopmentId: '',
+    cianJkId: '',
+    yandexBuildingId: '',
   });
   const [newBuilder, setNewBuilder] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -124,6 +127,9 @@ export default function AdminBlockEditor() {
           highlights: c.highlights.join('\n'),
           builderName: c.builderName ?? '',
           declarations: declarationsToText(c.declarations),
+          avitoDevelopmentId: c.avitoDevelopmentId ?? '',
+          cianJkId: c.cianJkId ?? '',
+          yandexBuildingId: c.yandexBuildingId ?? '',
         };
       })(),
     });
@@ -214,6 +220,9 @@ export default function AdminBlockEditor() {
             .map(parseDeclarationLine)
             .filter((x): x is NonNullable<typeof x> => x !== null)
             .map((x) => ({ label: x.label, url: x.url ?? undefined })),
+          avitoDevelopmentId: form.avitoDevelopmentId.trim() || undefined,
+          cianJkId: form.cianJkId.trim() || undefined,
+          yandexBuildingId: form.yandexBuildingId.trim() || undefined,
         },
         ...(coords.kind === 'ok' ? { latitude: coords.lat, longitude: coords.lng } : {}),
       };
@@ -365,6 +374,27 @@ export default function AdminBlockEditor() {
           />
           <p className="mt-1 text-xs text-muted-foreground">Закон о рекламе требует указать, где опубликована декларация. Пока поле пустое, на сайте стоит ссылка на каталог наш.дом.рф.</p>
         </div>
+        <fieldset>
+          <legend className="text-xs font-medium text-muted-foreground">Номер ЖК на площадках (для выгрузки новостроек)</legend>
+          <div className="mt-1 grid gap-2 sm:grid-cols-3">
+            {([
+              ['avitoDevelopmentId', 'Авито'],
+              ['cianJkId', 'ЦИАН'],
+              ['yandexBuildingId', 'Яндекс'],
+            ] as const).map(([key, label]) => (
+              <label key={key} className="text-xs text-muted-foreground">
+                {label}
+                <input
+                  inputMode="numeric"
+                  className="mt-1 w-full border rounded-lg px-3 py-2 text-sm text-foreground"
+                  value={form[key]}
+                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value.replace(/\D/g, '').slice(0, 20) }))}
+                />
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">Без номера Авито и ЦИАН не примут квартиры в новостройке. Номера есть в справочниках новостроек площадок.</p>
+        </fieldset>
         <div>
           <label className="text-xs text-muted-foreground font-medium" htmlFor="be-builder-name">Застройщик текстом (если нет в списке ниже)</label>
           <input

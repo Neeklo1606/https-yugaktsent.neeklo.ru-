@@ -57,6 +57,8 @@ const AdminAgentsListPage = lazyWithReload('AdminAgentsListPage', () => import("
 const AdminAgentEditPage = lazyWithReload('AdminAgentEditPage', () => import("./admin/pages/AdminAgentEditPage"));
 const AdminSettings = lazyWithReload('AdminSettings', () => import("./admin/pages/AdminSettings"));
 const AdminIntegrations = lazyWithReload('AdminIntegrations', () => import("./admin/pages/AdminIntegrations"));
+const AdminCrmConnect = lazyWithReload('AdminCrmConnect', () => import("./admin/pages/AdminCrmConnect"));
+const AdminExportFeeds = lazyWithReload('AdminExportFeeds', () => import("./admin/pages/AdminExportFeeds"));
 const AdminAiSettings = lazyWithReload('AdminAiSettings', () => import("./admin/pages/AdminAiSettings"));
 const AdminDocs = lazyWithReload('AdminDocs', () => import("./admin/pages/AdminDocs"));
 const AdminAudit = lazyWithReload('AdminAudit', () => import("./admin/pages/AdminAudit"));
@@ -248,6 +250,8 @@ const AppRoutes = () => (
       <Route path="agents/:userId" element={<RequireAuth roles={['admin', 'editor', 'manager']}><AdminAgentEditPage /></RequireAuth>} />
       <Route path="settings" element={<RequireAuth roles={['admin', 'editor']}><AdminSettings /></RequireAuth>} />
       <Route path="integrations" element={<RequireAuth roles={['admin']}><AdminIntegrations /></RequireAuth>} />
+      <Route path="crm-connect" element={<RequireAuth roles={['admin']}><AdminCrmConnect /></RequireAuth>} />
+      <Route path="export-feeds" element={<RequireAuth roles={['admin', 'editor']}><AdminExportFeeds /></RequireAuth>} />
       <Route path="settings/ai" element={<RequireAuth roles={['admin']}><AdminAiSettings /></RequireAuth>} />
       {/* «Токены» не сохраняли даже черновик — раздел заменён темой сайта */}
       <Route path="tokens" element={<Navigate to="/admin/theme" replace />} />

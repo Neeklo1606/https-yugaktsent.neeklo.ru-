@@ -71,6 +71,10 @@ function FieldControl({
         : field.refKey === 'finishings'
           ? finishings.map((x) => ({ value: String(x.id), label: x.name }))
           : (field.options ?? []).map((o) => ({ value: o.value, label: o.label }));
+    // Старое значение не из списка (например, из фида) — показываем как есть, чтобы не потерять его при сохранении
+    if (typeof value === 'string' && value && !opts.some((o) => o.value === value)) {
+      opts.unshift({ value, label: value });
+    }
 
     return (
       <select
@@ -117,7 +121,8 @@ export default function ListingWizardDynamicFields({
   roomTypes,
   finishings,
 }: Props) {
-  const fields = LISTING_FIELD_REGISTRY[kind];
+  // Описание — отдельный шаг мастера, общий для всех типов
+  const fields = LISTING_FIELD_REGISTRY[kind].filter((f) => f.key !== 'description');
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

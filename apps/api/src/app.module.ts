@@ -35,6 +35,8 @@ import { SellersModule } from './modules/sellers/sellers.module';
 import { ViewportPrototypeModule } from './modules/viewport-prototype/viewport-prototype.module';
 import { MapViewportModule } from './modules/map-viewport/map-viewport.module';
 import { SitemapModule } from './modules/sitemap/sitemap.module';
+import { ExportFeedsModule } from './modules/export-feeds/export-feeds.module';
+import { AdminTodayModule } from './modules/admin-today/admin-today.module';
 import { SystemDiagnosticsGovernanceModule } from './modules/system-diagnostics/system-diagnostics-governance.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { RetentionModule } from './modules/retention/retention.module';
@@ -85,6 +87,8 @@ import { CspReportModule } from './modules/csp-report/csp-report.module';
     // Маркеры карты /map/viewport/* — раньше модуль подключался только через выключенную диагностику
     MapViewportModule,
     SitemapModule,
+    ExportFeedsModule,
+    AdminTodayModule,
     SystemDiagnosticsGovernanceModule,
     DiscoveryModule,
     RetentionModule,

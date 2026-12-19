@@ -3,13 +3,26 @@ import { LISTING_FIELD_REGISTRY } from './listing-field-registry.js';
 
 export type WizardValidationResult = { ok: true } | { ok: false; reason: string; step?: number };
 
+/** Шаги мастера «Добавить объект». Индексы используются в валидации и подсказках ошибок API. */
 export const WIZARD_STEP_TITLES = [
   'Тип объекта',
   'Адрес и карта',
   'Параметры',
-  'Ответственный',
-  'Публикация',
+  'Цена и условия',
+  'Фото',
+  'Описание',
+  'Проверка и публикация',
 ] as const;
+
+export const WIZARD_STEP = {
+  kind: 0,
+  location: 1,
+  params: 2,
+  price: 3,
+  photos: 4,
+  description: 5,
+  review: 6,
+} as const;
 
 function num(s: string): number | undefined {
   const t = s.trim().replace(/\s/g, '').replace(',', '.');
@@ -52,17 +65,17 @@ export type WizardDraftSlice = {
   commercial: Record<string, string | boolean>;
   parking: Record<string, string | boolean>;
   extraPhotoUrls: string[];
+  title?: string;
+  description?: string;
 };
 
 export function validateWizardStep(draft: WizardDraftSlice, step: number): WizardValidationResult {
-  if (step === 0) {
+  if (step === WIZARD_STEP.kind) {
     if (!draft.kind) return { ok: false, reason: 'Выберите тип объекта' };
     return { ok: true };
   }
-  if (step === 1) {
-    if (!draft.regionId) return { ok: false, reason: 'Выберите регион' };
-    const p = num(draft.price);
-    if (p == null || p < 1) return { ok: false, reason: 'Укажите цену в рублях' };
+  if (step === WIZARD_STEP.location) {
+    if (!draft.regionId) return { ok: false, reason: 'Выберите город или регион' };
     const hasBlock = intNum(draft.blockId) != null;
     const hasAddress = draft.address.trim().length > 0;
     if (!hasBlock && !hasAddress) return { ok: false, reason: 'Укажите ЖК или адрес объекта' };
@@ -79,7 +92,7 @@ export function validateWizardStep(draft: WizardDraftSlice, step: number): Wizar
     }
     return { ok: true };
   }
-  if (step === 2 && draft.kind) {
+  if (step === WIZARD_STEP.params && draft.kind) {
     const fields = LISTING_FIELD_REGISTRY[draft.kind];
     for (const field of fields) {
       if (!field.required) continue;
@@ -100,14 +113,25 @@ export function validateWizardStep(draft: WizardDraftSlice, step: number): Wizar
     if (floorsTotal.trim() && !hasIntegerInRange(floorsTotal, 1)) {
       return { ok: false, reason: 'Этажей в доме должно быть целым числом от 1' };
     }
+    return { ok: true };
+  }
+  if (step === WIZARD_STEP.price) {
+    const p = num(draft.price);
+    if (p == null || p < 1) return { ok: false, reason: 'Укажите цену в рублях' };
+    if (draft.ownerMode === 'agent' && !draft.ownerUserId) {
+      return { ok: false, reason: 'Выберите ответственного агента' };
+    }
+    return { ok: true };
+  }
+  if (step === WIZARD_STEP.photos) {
     if (draft.extraPhotoUrls.length > 24) {
       return { ok: false, reason: 'В галерее может быть не более 24 фото' };
     }
     return { ok: true };
   }
-  if (step === 3) {
-    if (draft.ownerMode === 'agent' && !draft.ownerUserId) {
-      return { ok: false, reason: 'Выберите ответственного агента' };
+  if (step === WIZARD_STEP.description) {
+    if ((draft.description ?? '').length > 8000) {
+      return { ok: false, reason: 'Описание длиннее 8000 знаков — сократите' };
     }
     return { ok: true };
   }

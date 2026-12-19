@@ -19,6 +19,7 @@ import {
   formatApiValidationError,
   parseApiValidationErrors,
   wizardStepFromValidationFields,
+  WIZARD_STEP,
   WIZARD_STEP_TITLES,
   validateWizardDraft,
   validateWizardStep,
@@ -42,10 +43,12 @@ import {
   type ListingWizardDraft,
 } from '@/admin/lib/listingWizardDraft';
 import { mergeHydratedDraft } from '@/admin/lib/listingWizardMerge';
+import { adminErrorText } from '@/admin/lib/admin-error';
 import { submitWizardListing } from '@/admin/lib/listingWizardSubmit';
 import AddressGeocoderField from '@/admin/components/listing-wizard/AddressGeocoderField';
 import ListingWizardDynamicFields from '@/admin/components/listing-wizard/ListingWizardDynamicFields';
 import ListingWizardMediaStep from '@/admin/components/listing-wizard/ListingWizardMediaStep';
+import ListingWizardDescriptionStep from '@/admin/components/listing-wizard/ListingWizardDescriptionStep';
 import ListingWizardAgentStep from '@/admin/components/listing-wizard/ListingWizardAgentStep';
 import ListingWizardPreviewCard from '@/admin/components/listing-wizard/ListingWizardPreviewCard';
 import ListingWizardFooter from '@/admin/components/listing-wizard/ListingWizardFooter';
@@ -131,7 +134,7 @@ export default function AdminListingWizard() {
     hydratedRef.current = true;
     const merged = mergeHydratedDraft(serverDraft, loadWizardDraft());
     setDraft(merged);
-    setStep(merged.currentStep ?? 0);
+    setStep(Math.min(merged.currentStep ?? 0, WIZARD_STEP_TITLES.length - 1));
     setRestoredNote(true);
     toast.message('Черновик восстановлен с сервера');
   }, [serverDraft]);
@@ -145,7 +148,7 @@ export default function AdminListingWizard() {
     patchDraft({ serverVersion: currentVersion });
   }, [patchDraft]);
 
-  const { ensureServerDraft, flushSave } = useWizardAutosave({
+  const { ensureServerDraft, settle } = useWizardAutosave({
     draft,
     step,
     enabled: !loadingServer,
@@ -214,8 +217,10 @@ export default function AdminListingWizard() {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (draft.isDirty && draft.serverListingId) await flushSave();
-      return submitWizardListing(draft);
+      // Заголовок, описание и ВРИ принимает только серверный черновик — без него не публикуем
+      const serverListingId = await ensureServerDraft(draft.regionId!, draft.kind);
+      const serverVersion = await settle();
+      return submitWizardListing({ ...draft, serverListingId, serverVersion });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'listings'] });
@@ -242,11 +247,15 @@ export default function AdminListingWizard() {
     }
     setSubmitError('');
 
-    if (step === 0 && draft.regionId && draft.kind && !draft.serverListingId) {
-      await ensureServerDraft(draft.regionId, draft.kind);
-    }
-    if (step === 1 && draft.regionId && draft.kind && !draft.serverListingId) {
-      await ensureServerDraft(draft.regionId, draft.kind);
+    if (step <= WIZARD_STEP.location && draft.regionId && draft.kind && !draft.serverListingId) {
+      try {
+        await ensureServerDraft(draft.regionId, draft.kind);
+        // Всё, что заполнено до создания черновика, тоже должно уйти на сервер
+        patchDraft({ isDirty: true });
+      } catch (e) {
+        setSubmitError(adminErrorText(e, 'Не удалось создать черновик'));
+        return;
+      }
     }
 
     setStep((s) => Math.min(WIZARD_STEP_TITLES.length - 1, s + 1));
@@ -319,7 +328,14 @@ export default function AdminListingWizard() {
         </Button>
       </div>
 
-      <ol className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-6">
+      {/* На телефоне — полоска прогресса, на широком экране — все шаги */}
+      <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-muted sm:hidden" aria-hidden>
+        <div
+          className="h-full origin-left rounded-full bg-primary transition-transform duration-200"
+          style={{ transform: `scaleX(${(step + 1) / WIZARD_STEP_TITLES.length})` }}
+        />
+      </div>
+      <ol className="mb-6 hidden grid-cols-4 gap-2 sm:grid lg:grid-cols-7">
         {WIZARD_STEP_TITLES.map((t, i) => {
           const badge = stepBadge(i);
           return (
@@ -367,7 +383,7 @@ export default function AdminListingWizard() {
           </p>
         ) : null}
 
-        {step === 0 ? (
+        {step === WIZARD_STEP.kind ? (
           <div>
             <p className="text-sm text-muted-foreground mb-3">Выберите тип объекта недвижимости.</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -395,7 +411,7 @@ export default function AdminListingWizard() {
           </div>
         ) : null}
 
-        {step === 1 ? (
+        {step === WIZARD_STEP.location ? (
           <div className="space-y-4">
             <div className="space-y-1">
               <Label>Город / регион *</Label>
@@ -437,38 +453,60 @@ export default function AdminListingWizard() {
               onAddressChange={(address) => patchDraft({ address })}
               onCoordsChange={(lat, lng) => patchDraft({ lat, lng })}
             />
+          </div>
+        ) : null}
+
+        {step === WIZARD_STEP.params && draft.kind ? (
+          <ListingWizardDynamicFields
+            kind={draft.kind}
+            draft={draft}
+            onChange={patchDraft}
+            roomTypes={roomTypes ?? []}
+            finishings={finishings ?? []}
+          />
+        ) : null}
+
+        {step === WIZARD_STEP.price ? (
+          <div className="space-y-6">
             <div className="space-y-1">
-              <Label>Цена, ₽ *</Label>
+              <Label htmlFor="wizard-price">Цена, ₽ *</Label>
               <Input
+                id="wizard-price"
                 inputMode="numeric"
                 value={draft.price}
                 onChange={(e) => patchDraft({ price: e.target.value })}
-                placeholder="12500000"
+                placeholder="12 500 000"
                 className="min-h-11"
               />
             </div>
+            <ListingWizardAgentStep draft={draft} agents={agents ?? []} onChange={patchDraft} />
             <SellerFields value={draft.seller} onChange={(seller) => patchDraft({ seller })} />
           </div>
         ) : null}
 
-        {step === 2 && draft.kind ? (
-          <div className="space-y-6">
-            <ListingWizardDynamicFields
-              kind={draft.kind}
-              draft={draft}
-              onChange={patchDraft}
-              roomTypes={roomTypes ?? []}
-              finishings={finishings ?? []}
-            />
+        {step === WIZARD_STEP.photos ? (
+          <div className="space-y-4">
+            {!draft.mainPhotoUrl && !draft.extraPhotoUrls.length ? (
+              <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                Без фото объект появится на сайте, но Авито, ЦИАН и Яндекс Недвижимость его не примут.
+              </p>
+            ) : null}
             <ListingWizardMediaStep draft={draft} onChange={patchDraft} />
           </div>
         ) : null}
 
-        {step === 3 ? (
-          <ListingWizardAgentStep draft={draft} agents={agents ?? []} onChange={patchDraft} />
+        {step === WIZARD_STEP.description ? (
+          <ListingWizardDescriptionStep
+            draft={draft}
+            regions={regions ?? []}
+            blocks={blocksForRegion?.data ?? []}
+            roomTypes={roomTypes ?? []}
+            finishings={finishings ?? []}
+            onChange={patchDraft}
+          />
         ) : null}
 
-        {step === 4 ? (
+        {step === WIZARD_STEP.review ? (
           <ListingWizardPreviewCard
             draft={draft}
             regions={regions ?? []}
