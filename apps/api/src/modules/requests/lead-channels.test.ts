@@ -152,4 +152,8 @@ describe('leadProcessorFlags (для политики ПД)', () => {
       ),
     ).toEqual({ lead_processor_webhook: '1', lead_processor_topnlab: '1', lead_processor_max: '1', lead_processor_telegram: '1' });
   });
+
+  it('подключённый бот Telegram попадает в политику, даже если сотрудникам ПД не уходят', () => {
+    expect(leadProcessorFlags({ telegram_bot_token: 't' }, false)).toEqual({ lead_processor_telegram_bot: '1' });
+  });
 });

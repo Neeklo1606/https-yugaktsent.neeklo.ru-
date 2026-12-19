@@ -63,5 +63,7 @@ export function leadProcessorFlags(s: LeadChannelSettings, telegramActive: boole
   if (amocrmEnabled(s)) out.lead_processor_amocrm = '1';
   if (maxEnabled(s) && isOn(s.max_notify_include_pd)) out.lead_processor_max = '1';
   if (telegramActive && isOn(s.telegram_notify_include_pd)) out.lead_processor_telegram = '1';
+  // Клиентский бот принимает имя и телефон в самом Telegram — это видно по токену, без получателей
+  if (filled(s.telegram_bot_token)) out.lead_processor_telegram_bot = '1';
   return out;
 }
