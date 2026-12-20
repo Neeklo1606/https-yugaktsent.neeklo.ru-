@@ -7,6 +7,13 @@ import { mapApiBlockListRowToResidentialComplex, type ApiBlockListRow } from '@/
 import { complexMinPrice } from '@/redesign/lib/card-visual';
 
 /**
+ * Итоги главной (число ЖК и квартир) считаются сложением по этому списку, поэтому он обязан
+ * вмещать все ЖК: при прежних 24 двадцать пятый ЖК молча выпал бы из «всего N квартир».
+ * Предел API — 500.
+ */
+export const HOME_BLOCKS_PER_PAGE = 200;
+
+/**
  * Один запрос комплексов на всю главную.
  *
  * Раньше первый экран и блок «Популярные ЖК» ходили в /blocks каждый сам
@@ -25,7 +32,7 @@ export function useHomeBlocks(opts?: { allRegions?: boolean }) {
     queryFn: async () => {
       const sp = new URLSearchParams();
       if (regionId !== 'all') sp.set('region_id', String(regionId));
-      sp.set('per_page', '24');
+      sp.set('per_page', String(HOME_BLOCKS_PER_PAGE));
       sp.set('page', '1');
       sp.set('sort', 'created_desc');
       sp.set('require_active_listings', 'true');

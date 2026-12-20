@@ -50,6 +50,20 @@ describe('buildComplexFaq', () => {
     expect(qs.some((q) => q.includes('сдача'))).toBe(true);
     expect(qs.some((q) => q.includes('эскроу'))).toBe(true);
   });
+  const base = {
+    name: 'Тест', city: 'Анапа', builder: null, deadline: null, address: null, priceFromText: 'от 8,1 млн ₽',
+    buildingsCount: 3, finishings: [], roomsText: '1-комн., 2-комн.', housingType: 'flat',
+  };
+  it('нет квартир в продаже — не пишем, что они есть в домах', () => {
+    const text = JSON.stringify(buildComplexFaq({ ...base, priceFromText: null, availableCount: 0 }));
+    expect(text).not.toContain('Сколько домов');
+    expect(text).not.toContain('в продаже');
+    expect(buildComplexFaq({ ...base, availableCount: 5 }).some((x) => x.q.includes('Сколько домов'))).toBe(true);
+  });
+  it('число вариантов с разрядами и без двойной точки', () => {
+    const a = buildComplexFaq({ ...base, availableCount: 1529 })[0].a.replace(/[\u00a0\u202f]/g, ' ');
+    expect(a).toContain('Сейчас в продаже 1 529 вариантов: 1-комн., 2-комн. Цены');
+  });
 });
 
 describe('chessboard-layout', () => {

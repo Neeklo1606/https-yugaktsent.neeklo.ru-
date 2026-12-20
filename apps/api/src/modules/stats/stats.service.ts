@@ -68,7 +68,14 @@ export class StatsService {
 
   async getCounters() {
     const [blocks, apartments, builders, regions, regionRows] = await Promise.all([
-      this.prisma.block.count(),
+      // Только ЖК с квартирами на сайте: пустые ЖК каталог не показывает, и число разошлось бы с ним
+      this.prisma.block.count({
+        where: {
+          listings: {
+            some: { status: { in: [ListingStatus.ACTIVE, ListingStatus.RESERVED] }, kind: ListingKind.APARTMENT, isPublished: true },
+          },
+        },
+      }),
       this.prisma.listing.count({
         where: { status: { in: [ListingStatus.ACTIVE, ListingStatus.RESERVED] }, kind: ListingKind.APARTMENT, isPublished: true },
       }),

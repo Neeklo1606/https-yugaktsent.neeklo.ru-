@@ -17,6 +17,7 @@ import CardGridSkeleton from '@/redesign/components/CardGridSkeleton';
 import ListingsMapSearch, { type ListingMapItem } from '@/redesign/components/ListingsMapSearch';
 import CatalogMapPanel, { AllCitiesMapLink, LazyMapSearch } from '@/redesign/components/catalog/CatalogMapPanel';
 import { allCitiesMapHref } from '@/redesign/lib/map-all-regions';
+import { cityVsAllText } from '@/redesign/lib/catalog-totals';
 import CatalogHousingTabs from '@/redesign/components/catalog/CatalogHousingTabs';
 import CatalogHousingEmpty from '@/redesign/components/catalog/CatalogHousingEmpty';
 import { useCatalogLayoutPref } from '@/redesign/components/catalog/useCatalogLayoutPref';
@@ -477,6 +478,20 @@ const RedesignCatalog = () => {
     select: (r) => r.map((x) => x.name),
   });
 
+  /** Сколько квартир в выбранном городе и на всём сайте: без этого число города принимают за весь каталог */
+  const cityTotalsQuery = useQuery({
+    queryKey: ['blocks', 'catalog-counts', regionId],
+    queryFn: () => apiGet<{ blocks: number; apartments: number }>(`/blocks/catalog-counts?region_id=${regionId}`),
+    enabled: regionId != null && isApartmentMode,
+    staleTime: 120_000,
+  });
+  const allTotalsQuery = useQuery({
+    queryKey: ['blocks', 'catalog-counts', 'all'],
+    queryFn: () => apiGet<{ blocks: number; apartments: number }>('/blocks/catalog-counts'),
+    enabled: isApartmentMode,
+    staleTime: 120_000,
+  });
+
   const kindCountsQuery = useQuery({
     queryKey: ['stats', 'listing-kind-counts', regionId],
     queryFn: () => apiGet<Record<string, number>>(`/stats/listing-kind-counts?region_id=${regionId}`),
@@ -772,7 +787,9 @@ const RedesignCatalog = () => {
   const unitForms = HOUSING_COPY[housing ?? 'flat'].forms;
   const unitWord = showBlocks
     ? pluralRu(totalRemote ?? 0, unitForms[0], unitForms[1], unitForms[2])
-    : pluralRu(totalRemote ?? 0, 'объект', 'объекта', 'объектов');
+    : isApartmentMode
+      ? pluralRu(totalRemote ?? 0, 'квартира', 'квартиры', 'квартир')
+      : pluralRu(totalRemote ?? 0, 'объект', 'объекта', 'объектов');
   const foundLine = loading
     ? 'Ищем…'
     : loadError
@@ -790,6 +807,7 @@ const RedesignCatalog = () => {
     filters.builder.length > 0,
     filters.district.length > 0,
   ].filter(Boolean).length;
+  const cityTotals = cityVsAllText(regionName, cityTotalsQuery.data?.apartments, allTotalsQuery.data?.apartments);
   const regionIn = regionName ? inRegionPhrase(regionName).replace(/^ (в|—) /, '') : regionName;
   const headingBase = flatsMode && isApartmentMode ? 'Квартиры в новостройках' : pageTitle;
   const heading = regionName && isApartmentMode ? `${headingBase}${flatsMode ? ':' : ' в'} ${flatsMode ? regionName : regionIn}` : headingBase;
@@ -1069,6 +1087,16 @@ const RedesignCatalog = () => {
               {/* Телефон: «ЖК / Квартиры» — маленький сегмент в строке «Найдено», без отдельного ряда */}
               {groupSwitch('sm:hidden')}
             </div>
+            {/* Высота строки занята заранее — список не сдвигается, когда приходят числа */}
+            {isApartmentMode ? (
+              <p className="mt-0.5 h-5 truncate text-[13px] leading-5 text-muted-foreground tabular-nums">
+                {cityTotals ? (
+                  <Link to="/novostroyki" className="underline-offset-2 hover:text-foreground hover:underline">
+                    {cityTotals}
+                  </Link>
+                ) : null}
+              </p>
+            ) : null}
           </div>
           {/* С 640 px — ряд управления; на телефоне его заменяет липкая панель ниже */}
           <div className="hidden items-center gap-2 sm:flex">
@@ -1210,7 +1238,8 @@ const RedesignCatalog = () => {
                 </Button>
               </div>
             )}
-            {apartmentsAsListings && (
+            {/* Только если просили ЖК, а их нет: при выборе «Квартиры» пояснение было бы неправдой */}
+            {apartmentsAsListings && useBlocksCatalog && (
               <div className="mb-4 flex items-start gap-2 rounded-card border border-border bg-surface-soft px-4 py-3 text-[14px] text-foreground">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
                 <span>Жилых комплексов здесь пока нет — показываем отдельные квартиры.</span>

@@ -150,14 +150,15 @@ export function buildComplexFaq(d: FaqInput, own: { q: string; a: string }[] = [
   if (d.priceFromText) {
     out.push({
       q: `Сколько стоит ${isApart ? 'апартамент' : 'квартира'} в «${d.name}»?`,
-      a: `Цены — ${d.priceFromText}. ${d.availableCount > 0 ? `Сейчас в продаже ${d.availableCount} ${plural(d.availableCount, 'вариант', 'варианта', 'вариантов')}${d.roomsText ? `: ${d.roomsText}` : ''}. ` : ''}Цены обновляются по данным застройщика несколько раз в день.`,
+      a: `Цены — ${d.priceFromText}. ${d.availableCount > 0 ? `Сейчас в продаже ${d.availableCount.toLocaleString('ru-RU')} ${plural(d.availableCount, 'вариант', 'варианта', 'вариантов')}${d.roomsText ? `: ${d.roomsText.replace(/\.$/, '')}` : ''}. ` : ''}Цены обновляются по данным застройщика несколько раз в день.`,
     });
   }
   if (d.deadline) out.push({ q: `Когда сдача ЖК «${d.name}»?`, a: `Срок сдачи по данным застройщика — ${d.deadline}. Точный график по литерам уточнит менеджер.` });
   if (d.builder) out.push({ q: `Кто застройщик «${d.name}»?`, a: `Застройщик — ${d.builder}. Подскажем, какие ещё объекты он строит${where}, и поможем сравнить.` });
   if (d.address) out.push({ q: `Где находится «${d.name}»?`, a: `Адрес: ${d.address}. Как добраться — в разделе «Расположение» на этой странице.` });
   if (d.finishings.length) out.push({ q: 'С какой отделкой продаются квартиры?', a: `В продаже варианты: ${d.finishings.join(', ')}.` });
-  if (d.buildingsCount > 1) out.push({ q: `Сколько домов в комплексе?`, a: `В продаже квартиры в ${d.buildingsCount} ${plural(d.buildingsCount, 'доме', 'домах', 'домах')} (литерах и секциях) — все они есть в шахматке выше.` });
+  // Без квартир в продаже шахматки нет — про «квартиры в N домах» не пишем
+  if (d.buildingsCount > 1 && d.availableCount > 0) out.push({ q: `Сколько домов в комплексе?`, a: `В продаже квартиры в ${d.buildingsCount} ${plural(d.buildingsCount, 'доме', 'домах', 'домах')} (литерах и секциях) — все они есть в шахматке выше.` });
   out.push(
     {
       q: 'Можно купить в ипотеку?',

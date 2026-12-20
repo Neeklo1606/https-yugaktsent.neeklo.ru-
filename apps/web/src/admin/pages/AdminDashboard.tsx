@@ -70,7 +70,7 @@ export default function AdminDashboard() {
 
   const ds = dashboardStats as DashboardStats | undefined;
   const stats = [
-    { label: 'ЖК в базе', value: counters?.blocks ?? '—', icon: Building2, color: 'bg-primary/10 text-primary' },
+    { label: 'ЖК на сайте', value: counters?.blocks ?? '—', icon: Building2, color: 'bg-primary/10 text-primary' },
     { label: 'Квартиры', value: counters?.apartments ?? '—', icon: Home, color: 'bg-blue-500/10 text-blue-600' },
     // «Застройщики» и «Медиа» показывали 0: в фидах застройщика нет, медиатека жила в браузере
     {

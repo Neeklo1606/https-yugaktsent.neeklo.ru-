@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/sonner';
 import { useAuth } from '@/shared/hooks/useAuth';
 import AdminLoadingState from '@/admin/components/AdminLoadingState';
 import { Switch } from '@/components/ui/switch';
+import { feedTotals, noBlockHint, onSiteFlats } from '@/admin/lib/feed-totals';
 import { cn } from '@/lib/utils';
 import { adminErrorText } from '@/admin/lib/admin-error';
 
@@ -186,7 +187,7 @@ function FeedSyncStatus({ row, probe }: { row: FeedLinkRow; probe?: ProbeResult 
   return (
     <div className="space-y-1">
       <span className="inline-flex rounded-full bg-muted text-muted-foreground px-2 py-0.5 text-xs font-medium">
-        Ожидает синхронизации
+        {row.isEnabled ? 'Ожидает синхронизации' : 'Выключен'}
       </span>
       {when ? <div className="text-xs text-muted-foreground">{when}</div> : null}
     </div>
@@ -482,13 +483,7 @@ export default function AdminFeedLinks() {
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(needle));
   });
-  const totals = {
-    feeds: feeds.length,
-    enabled: feeds.filter((f) => f.isEnabled).length,
-    errors: feeds.filter((f) => f.lastSyncStatus === 'error').length,
-    flats: overview.reduce((s, o) => s + o.listings.active, 0),
-    noBlock: overview.filter((o) => !o.block).length,
-  };
+  const totals = feedTotals(feeds, overview);
   const lastRun = feeds.reduce<string | null>((m, f) => (f.lastSyncedAt && (!m || f.lastSyncedAt > m) ? f.lastSyncedAt : m), null);
 
   return (
@@ -523,10 +518,10 @@ export default function AdminFeedLinks() {
       {/* Сводка: всё главное одним взглядом */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {[
-          { label: 'Фидов', value: `${totals.feeds}`, hint: `${totals.enabled} обновляются` },
-          { label: 'Квартир в продаже', value: totals.flats.toLocaleString('ru-RU'), hint: 'из всех фидов' },
+          { label: 'Фидов', value: `${totals.feeds}`, hint: `${totals.enabled} обновляются${totals.off ? `, ${totals.off} выключены` : ''}` },
+          { label: 'Квартир на сайте', value: totals.flats.toLocaleString('ru-RU'), hint: totals.reserved ? `в т. ч. бронь: ${totals.reserved.toLocaleString('ru-RU')}` : 'из всех фидов' },
           { label: 'С ошибкой', value: `${totals.errors}`, hint: totals.errors ? 'нужно проверить' : 'всё в порядке', tone: totals.errors ? 'bad' : 'good' },
-          { label: 'Без ЖК на сайте', value: `${totals.noBlock}`, hint: totals.noBlock ? 'ещё не синхронизированы' : 'все связаны', tone: totals.noBlock ? 'warn' : 'good' },
+          { label: 'Без ЖК на сайте', value: `${totals.noBlock}`, hint: noBlockHint(totals), tone: totals.noBlock > totals.noBlockOff ? 'warn' : 'good' },
           { label: 'Последнее обновление', value: lastRun ? new Date(lastRun).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—', hint: 'по всем фидам' },
         ].map((c) => (
           <div key={c.label} className="rounded-xl border bg-card p-3.5">
@@ -646,7 +641,9 @@ export default function AdminFeedLinks() {
                               Открыть на сайте <ExternalLink className="h-3 w-3" />
                             </a>
                           ) : (
-                            <div className="mt-0.5 text-xs text-amber-700">ЖК появится после первой синхронизации</div>
+                            <div className={cn('mt-0.5 text-xs', row.isEnabled ? 'text-amber-700' : 'text-muted-foreground')}>
+                              {row.isEnabled ? 'ЖК появится после первой синхронизации' : 'Фид выключен — на сайте ЖК нет'}
+                            </div>
                           )}
                           {d.name !== (o?.block?.name ?? d.blockName ?? d.name) ? (
                             <div className="mt-0.5 text-xs text-muted-foreground">Фид: {d.name}</div>
@@ -655,10 +652,10 @@ export default function AdminFeedLinks() {
                         <td className="px-3 py-3 whitespace-nowrap">{row.region?.name ?? '—'}</td>
                         <td className="px-3 py-3">{o?.block?.builder ?? <span className="text-muted-foreground">—</span>}</td>
                         <td className="px-3 py-3 text-right tabular-nums">
-                          <div className="font-semibold">{(o?.listings.active ?? 0).toLocaleString('ru-RU')}</div>
+                          <div className="font-semibold">{onSiteFlats(o?.listings).toLocaleString('ru-RU')}</div>
                           {o && (o.listings.reserved || o.listings.sold) ? (
                             <div className="text-xs text-muted-foreground">
-                              {o.listings.reserved ? `бронь ${o.listings.reserved}` : ''}
+                              {o.listings.reserved ? `в т. ч. бронь ${o.listings.reserved}` : ''}
                               {o.listings.reserved && o.listings.sold ? ' · ' : ''}
                               {o.listings.sold ? `продано ${o.listings.sold}` : ''}
                             </div>

@@ -15,6 +15,7 @@ import { btnClass } from '@/redesign/lib/button-styles';
 import { usePrefersReducedMotion } from '@/shared/hooks/usePrefersReducedMotion';
 import { SERVICE_AREA_GENITIVE } from '@/shared/lib/service-area';
 import { useHomeBlocksTotals } from '@/redesign/hooks/useHomeBlocks';
+import { complexesAndFlatsText } from '@/redesign/lib/catalog-totals';
 
 const AUTOPLAY_MS = 6500;
 /** Ниже этого сдвига палец считаем дрожанием, а не свайпом */
@@ -136,7 +137,7 @@ const HeroBanner = ({ search }: { search?: ReactNode }) => {
   const totals = useHomeBlocksTotals();
   const heroSubline = totals
     ? // Общее число — по всем городам; кнопка поиска считает квартиры выбранного города
-      `${totals.cities.join(', ')} · всего ${totals.complexes} ЖК и ${totals.flats.toLocaleString('ru-RU')} квартир${totals.cities.length > 1 ? ' во всех городах' : ''}`
+      `${totals.cities.join(', ')} · всего ${complexesAndFlatsText(totals.complexes, totals.flats)}${totals.cities.length > 1 ? ' во всех городах' : ''}`
     : 'Анапа, Новороссийск, Краснодар, Майкоп — квартиры от застройщиков';
   /**
    * Высота от видимой высоты экрана (svh — без прыжков панели Safari), а не фиксированные пиксели.
