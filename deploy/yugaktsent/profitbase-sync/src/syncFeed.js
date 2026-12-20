@@ -304,6 +304,50 @@ export async function syncGallery(lg, state, blockId, sources) {
   return "uploaded";
 }
 
+/**
+ * Адрес ЖК по адресам лотов: общая часть без номеров домов и литеров.
+ * «…, ул. Западная, 1» и «…, ул. Западная, 3» → «…, ул. Западная». Не сошлось дальше города — null.
+ */
+export function commonAddress(offers) {
+  const lists = offers
+    .map((o) => String(o.address ?? "").split(",").map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean))
+    .filter((p) => p.length > 0);
+  if (!lists.length || lists.length !== offers.length) return null;
+  let common = lists[0];
+  for (const parts of lists) {
+    let i = 0;
+    while (i < common.length && i < parts.length && common[i] === parts[i]) i += 1;
+    common = common.slice(0, i);
+  }
+  if (common.length < 2) return null;
+  // «ул. Сормовская.» — лишняя точка в фиде; сокращения («г.», «пос.») стоят в начале и не страдают
+  return common.map((p) => p.replace(/(\p{L}{4,})\.$/u, "$1")).join(", ");
+}
+
+/** Координаты ЖК: только если фид указывает одну и ту же точку у всех лотов */
+export function commonPoint(offers) {
+  const first = offers[0];
+  const lat = first?.latitude;
+  const lng = first?.longitude;
+  if (!(Math.abs(lat) > 0 && Math.abs(lat) <= 90 && Math.abs(lng) > 0 && Math.abs(lng) <= 180)) return null;
+  return offers.every((o) => o.latitude === lat && o.longitude === lng) ? { latitude: lat, longitude: lng } : null;
+}
+
+/** Адрес и точка на карте из фида — только в пустые поля: заполненное в админке не трогаем */
+export async function syncLocation(lg, blockId, offers) {
+  const address = commonAddress(offers);
+  const point = commonPoint(offers);
+  if (!address && !point) return null;
+  const current = await lg.blockLocation(blockId);
+  const patch = {
+    ...(address && !current.address ? { address } : {}),
+    ...(point && current.latitude == null && current.longitude == null ? point : {}),
+  };
+  if (!Object.keys(patch).length) return "kept";
+  await lg.setBlockLocation(blockId, patch);
+  return "filled";
+}
+
 async function syncCover(lg, state, blockId, sources, skipMedia) {
   const src = sources[0];
   const covers = (state.covers ??= {});
@@ -521,6 +565,12 @@ export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {
   } catch (err) {
     galleryState = "failed";
     console.warn(`[profitbase-sync] галерея ЖК ${block.id}: ${err.message}`);
+  }
+
+  try {
+    await syncLocation(lg, block.id, offers);
+  } catch (err) {
+    console.warn(`[profitbase-sync] адрес ЖК ${block.id}: ${err.message}`);
   }
 
   const blockListings = offers.length > 0 ? await lg.loadBlockListings(block.id) : [];

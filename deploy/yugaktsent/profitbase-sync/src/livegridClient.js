@@ -390,6 +390,20 @@ export class LiveGridClient {
     await this.api(`/admin/blocks/${blockId}`, { method: "PUT", body: { content: { ...content, gallery } } });
   }
 
+  /** Адрес и координаты ЖК, как они сейчас записаны на сайте */
+  async blockLocation(blockId) {
+    const block = await this.api(`/admin/blocks/${blockId}`);
+    return {
+      address: block?.addresses?.[0]?.address?.trim() || null,
+      latitude: block?.latitude ?? null,
+      longitude: block?.longitude ?? null,
+    };
+  }
+
+  async setBlockLocation(blockId, patch) {
+    await this.api(`/admin/blocks/${blockId}`, { method: "PUT", body: patch });
+  }
+
   /** Текущая обложка ЖК (первый рендер) — чтобы не затирать фото, загруженное в админке */
   async blockCoverUrl(blockId) {
     const block = await this.api(`/admin/blocks/${blockId}`);
