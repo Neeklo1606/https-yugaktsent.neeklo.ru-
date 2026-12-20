@@ -491,6 +491,12 @@ model FeedLink {
   lastSyncError  String?   @map("last_sync_error")
   /// local — планировки копируются к нам; remote — показываются по ссылке источника (экономит диск)
   mediaMode    String    @default("remote") @map("media_mode")
+  /// Запасная ссылка: берётся, когда основная не отвечает, отдаёт пустой или битый файл
+  backupFeedUrl  String?   @map("backup_feed_url")
+  /// Откуда данные последнего прогона: primary | backup
+  lastSyncSource String?   @map("last_sync_source") @db.VarChar(16)
+  /// Последнее успешное обновление (lastSyncedAt меняется и при ошибке)
+  lastGoodAt     DateTime? @map("last_good_at")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 

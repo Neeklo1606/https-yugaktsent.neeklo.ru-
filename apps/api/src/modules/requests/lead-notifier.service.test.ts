@@ -20,7 +20,11 @@ function makeNotifier(settings: Record<string, string>, opts: { telegramConfigur
   const prisma = {
     siteSetting: { findMany: vi.fn().mockResolvedValue(Object.entries(settings).map(([key, value]) => ({ key, value }))) },
     request: { update: vi.fn().mockResolvedValue({}) },
-    leadDelivery: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    leadDelivery: {
+      create: vi.fn().mockResolvedValue({ id: 1 }),
+      update: vi.fn().mockResolvedValue({}),
+      createMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   const webhook = {
     deliver: vi.fn(() => (opts.webhookFails ? Promise.reject(new Error('HTTP 500')) : Promise.resolve())),

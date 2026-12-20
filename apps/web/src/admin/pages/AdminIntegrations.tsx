@@ -453,7 +453,7 @@ export default function AdminIntegrations() {
               key: 'topnlab_appkey',
               label: 'Ключ appkey',
               secret: true,
-              hint: 'Ключ API колл-центра выдаёт поддержка TopnLab по запросу агентства.',
+              hint: 'Ключ показан в TopnLab: «Настройки системы → Общие настройки». Не подойдёт — запросите appkey у поддержки TopnLab.',
             },
             {
               key: 'topnlab_api_url',

@@ -19,6 +19,12 @@ export class CreateFeedLinkDto {
   @MaxLength(2048)
   feedUrl!: string;
 
+  @ApiPropertyOptional({ description: 'Резервная ссылка на тот же ЖК; пустая строка — убрать резерв' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  backupFeedUrl?: string;
+
   @ApiPropertyOptional({ example: 'ЖК Хозяин Морей' })
   @IsOptional()
   @IsString()

@@ -50,7 +50,9 @@ export function safeError(e: unknown): string {
   if (e instanceof HttpChannelError) return e.message;
   if (e instanceof Error) {
     if (e.name === 'TimeoutError' || e.name === 'AbortError') return 'timeout';
-    return e.name + (e.message ? `: ${e.message.slice(0, 120)}` : '');
+    // Код причины («fetch failed» → ECONNREFUSED) нужен повтору: по нему видно, ушёл ли запрос
+    const code = (e.cause as { code?: unknown } | undefined)?.code;
+    return e.name + (e.message ? `: ${e.message.slice(0, 120)}` : '') + (typeof code === 'string' ? ` (${code})` : '');
   }
   return 'unknown error';
 }

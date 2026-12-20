@@ -31,6 +31,11 @@ export class MarkFeedSyncedDto {
   @Min(0)
   errors?: number;
 
+  @ApiPropertyOptional({ enum: ['primary', 'backup'], description: 'Из какого источника взяты данные' })
+  @IsOptional()
+  @IsIn(['primary', 'backup'])
+  source?: 'primary' | 'backup';
+
   @ApiPropertyOptional({ description: 'Текст ошибки последней синхронизации' })
   @IsOptional()
   @IsString()

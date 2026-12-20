@@ -164,14 +164,25 @@ export function parseProfitbaseXml(xml) {
   return offers.map(normalizeOffer).filter(Boolean);
 }
 
+/** Сколько ждём фид целиком: крупные выгрузки собираются у застройщика дольше минуты */
+const FEED_TIMEOUT_MS = Number(process.env.FEED_TIMEOUT_SECONDS || 180) * 1000;
+
+/** Файл докачан до конца: закрывающий тег корня на месте. Разборщик обрыв не замечает и молча теряет лоты. */
+export function isCompleteXml(xml) {
+  const root = xml.replace(/<!--[\s\S]*?-->/g, "").match(/<([A-Za-z_][\w.:-]*)[^>]*>/);
+  if (!root) return false;
+  return root[0].endsWith("/>") || new RegExp(`</${root[1].replace(/[.]/g, "\\.")}\\s*>\\s*(<!--[\\s\\S]*?-->\\s*)*$`).test(xml.slice(-4000));
+}
+
 export async function fetchProfitbaseFeed(feedUrl) {
-  const res = await safeFetch(feedUrl);
+  const res = await safeFetch(feedUrl, { signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
   // Адрес фида содержит токен доступа — в лог уходит только хост
   if (!res.ok) throw new Error(`Failed to download feed from ${new URL(feedUrl).host}: HTTP ${res.status}`);
   const raw = Buffer.from(await res.arrayBuffer());
   // Выгрузку ЦИАН Profitbase отдаёт gzip-сжатой без Content-Encoding
   const body = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
   const xml = body.toString("utf8");
+  if (!isCompleteXml(xml)) throw new Error("файл оборван или это не XML");
   return parseFeedXml(xml);
 }
 

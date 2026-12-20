@@ -5,8 +5,8 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { fetchProfitbaseFeed } from "./profitbaseFeed.js";
-import { LiveGridClient } from "./livegridClient.js";
+import { backupProblem, loadWithBackup, matchBackupOffers } from "./feedSource.js";
+import { LiveGridClient, OFFER_TO_LISTING } from "./livegridClient.js";
 
 async function loadState(filePath) {
   try {
@@ -387,7 +387,30 @@ export function foreignRegionOf(offers, allowed = ALLOWED_SUBJECTS) {
   return locality && locality !== subject ? `${subject} (${locality})` : subject;
 }
 
-export async function syncFeed(feedConfig, lg, state, feedKey) {
+/**
+ * Прогон по резервному фиду: обновляем цену и статус квартир, которые уже на витрине.
+ * Новые не добавляем (у другой выгрузки свои номера лотов — вышли бы дубли) и недостающие не снимаем.
+ */
+async function applyBackup(offers, lg, bucket, listings) {
+  const matched = matchBackupOffers(offers, bucket, listings);
+  const externalIdOf = new Map(Object.entries(bucket).map(([id, e]) => [e?.listingId, id]));
+  const result = { updated: 0, errors: [] };
+  for (const [listingId, offer] of matched) {
+    if (!(offer.price > 0)) continue;
+    const { status, isPublished } = OFFER_TO_LISTING[offer.status] ?? OFFER_TO_LISTING.available;
+    try {
+      await lg.updateListing(listingId, { price: offer.price, status, isPublished });
+      const entry = bucket[externalIdOf.get(listingId)];
+      if (entry) Object.assign(entry, { price: offer.price, status: offer.status });
+      result.updated += 1;
+    } catch (err) {
+      result.errors.push({ externalId: offer.externalId, error: err.message });
+    }
+  }
+  return result;
+}
+
+export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {}) {
   const feedUrl = feedConfig.feed_url;
   if (!feedUrl) return { skipped: true, reason: "no feed_url" };
 
@@ -403,9 +426,42 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
     feedConfig.name ||
     feedConfig.development_name ||
     "ЖК";
-  const offers = await fetchProfitbaseFeed(feedUrl);
-  const block = await lg.ensureBlock(blockName);
   const bucket = state.feeds[feedKey] || (state.feeds[feedKey] = {});
+  const lastGood = (state.lastGood ??= {});
+  let backupListings = null;
+  // Основной фид, при сбое — резервный. Если негодны оба, здесь исключение: на сайте остаются прошлые данные
+  const { offers, source, partial, note } = await loadWithBackup(
+    { url: feedUrl, backupUrl: feedConfig.backup_feed_url, lastGoodTotal: lastGood[feedKey]?.total ?? feedConfig.last_good_total ?? 0 },
+    {
+      ...sourceOptions,
+      acceptBackup: async (backupOffers) => {
+        const foreign = foreignRegionOf(backupOffers);
+        if (foreign) return `он про другой регион: ${foreign}`;
+        backupListings = await lg.loadBlockListings((await lg.ensureBlock(blockName)).id);
+        return backupProblem(backupOffers, bucket, backupListings, MAX_HIDE_SHARE);
+      },
+    },
+  );
+  if (note) console.warn(`[profitbase-sync] ${feedKey}: ${note}${source === "backup" ? " — берём резервный фид" : ""}`);
+  const block = await lg.ensureBlock(blockName);
+
+  if (source === "backup") {
+    const { updated, errors } = await applyBackup(offers, lg, bucket, backupListings);
+    if (feedConfig.id) {
+      await lg
+        .markFeedSynced(feedConfig.id, {
+          status: errors.length ? "error" : "ok",
+          source,
+          total: offers.length,
+          created: 0,
+          updated,
+          errors: errors.length,
+          errorMessage: `Цены и статусы взяты из резервного фида. Причина: ${note}`.slice(0, 1000),
+        })
+        .catch((err) => console.warn(`[profitbase-sync] mark-synced ${feedConfig.id}: ${err.message}`));
+    }
+    return { feed: feedKey, block: blockName, source, total: offers.length, created: 0, updated, hidden: 0, errors };
+  }
 
   // Фид про другой регион: квартиры не публикуем, уже опубликованные снимаем с витрины
   const foreign = foreignRegionOf(offers);
@@ -474,6 +530,7 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
   const result = {
     feed: feedKey,
     block: blockName,
+    source,
     total: offers.length,
     created: 0,
     updated: 0,
@@ -605,7 +662,9 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
     liveIds.size,
   );
   if (stale.length > 0) {
-    if (result.errors.length > result.total * 0.05) {
+    if (partial) {
+      console.warn(`[profitbase-sync] ${feedKey}: фид неполный, ничего не снимаем (${stale.length} квартир остаются)`);
+    } else if (result.errors.length > result.total * 0.05) {
       console.warn(`[profitbase-sync] ${feedKey}: много ошибок, устаревшие не снимаем`);
     } else if (stale.length > onShow * MAX_HIDE_SHARE) {
       console.warn(
@@ -625,6 +684,9 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
     }
   }
 
+  // С этим объёмом сравним следующий прогон
+  if (!partial && result.total > 0) lastGood[feedKey] = { total: result.total, at: new Date().toISOString() };
+
   if (feedConfig.id) {
     try {
       const allSkipped = result.total > 0 && result.created + result.updated === 0 && result.skipped > 0;
@@ -636,6 +698,7 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
             : "ok";
       await lg.markFeedSynced(feedConfig.id, {
         status,
+        source,
         total: result.total,
         created: result.created,
         updated: result.updated,
@@ -644,7 +707,9 @@ export async function syncFeed(feedConfig, lg, state, feedKey) {
           ? { errorMessage: lotErrorText(result.errors[0], result.errors.length).slice(0, 1000) }
           : allSkipped
             ? { errorMessage: `Все ${result.skipped} лотов пропущены: в выгрузке нет площади или цены, без них квартиру на сайт не добавить` }
-            : {}),
+            : partial
+              ? { errorMessage: `Квартиры с сайта не снимаем: ${note}`.slice(0, 1000) }
+              : {}),
       });
     } catch (err) {
       console.warn(`[profitbase-sync] mark-synced ${feedConfig.id}: ${err.message}`);
@@ -683,6 +748,8 @@ export function feedFromLink(row) {
     id: row.id,
     name: row.name,
     feed_url: row.feedUrl,
+    backup_feed_url: row.backupFeedUrl || null,
+    last_good_total: row.lastSyncStatus === "ok" && row.lastSyncSource !== "backup" ? row.lastSyncTotal : null,
     block_name: row.blockName || row.name,
     regionId: row.regionId,
     region: row.region,
@@ -851,7 +918,7 @@ async function runSyncUnlocked({ persist, only } = {}) {
     } catch (err) {
       console.error(`[profitbase-sync] feed "${key}" failed: ${err.message}`);
       if (feed.id) {
-        await lg.markFeedSynced(feed.id, { status: "error", total: 0, created: 0, updated: 0, errors: 1, errorMessage: syncErrorText(err) }).catch(() => {});
+        await lg.markFeedSynced(feed.id, { status: err.feedStatus ?? "error", total: 0, created: 0, updated: 0, errors: 1, errorMessage: `${syncErrorText(err)}. На сайте остались прошлые данные`.slice(0, 1000) }).catch(() => {});
       }
       continue;
     }

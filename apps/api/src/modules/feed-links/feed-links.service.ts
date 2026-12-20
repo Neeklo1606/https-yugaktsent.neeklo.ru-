@@ -47,6 +47,7 @@ export class FeedLinksService {
     if (!name) throw new BadRequestException('Название не может быть пустым');
     if (!feedUrl) throw new BadRequestException('URL фида не может быть пустым');
     this.assertFeedUrl(feedUrl);
+    const backupFeedUrl = this.normalizeBackupUrl(dto.backupFeedUrl, feedUrl);
 
     try {
       return await this.prisma.feedLink.create({
@@ -54,6 +55,7 @@ export class FeedLinksService {
           regionId: dto.regionId,
           name,
           feedUrl,
+          backupFeedUrl,
           blockName: dto.blockName?.trim() || null,
           provider: dto.provider?.trim() || 'profitbase',
           isEnabled: dto.isEnabled ?? true,
@@ -71,7 +73,7 @@ export class FeedLinksService {
   }
 
   async updateAdmin(id: number, dto: UpdateFeedLinkDto) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
     if (dto.regionId !== undefined) await this.assertRegion(dto.regionId);
 
     const data: Record<string, unknown> = {};
@@ -86,6 +88,13 @@ export class FeedLinksService {
       if (!feedUrl) throw new BadRequestException('URL фида не может быть пустым');
       this.assertFeedUrl(feedUrl);
       data.feedUrl = feedUrl;
+    }
+    if (dto.backupFeedUrl !== undefined || dto.feedUrl !== undefined) {
+      // Проверяем пару целиком: после смены основной ссылки резерв не должен с ней совпасть
+      data.backupFeedUrl = this.normalizeBackupUrl(
+        dto.backupFeedUrl ?? current.backupFeedUrl,
+        (data.feedUrl as string | undefined) ?? current.feedUrl,
+      );
     }
     if (dto.blockName !== undefined) data.blockName = dto.blockName?.trim() || null;
     if (dto.provider !== undefined) data.provider = dto.provider.trim() || 'profitbase';
@@ -194,6 +203,7 @@ export class FeedLinksService {
             created: stats?.created ?? null,
             updated: stats?.updated ?? null,
             errors: stats?.errors ?? null,
+            source: stats?.source ?? null,
             error: stats?.errorMessage ? stats.errorMessage.slice(0, 300) : null,
           },
         },
@@ -203,6 +213,9 @@ export class FeedLinksService {
       where: { id },
       data: {
         lastSyncedAt: new Date(),
+        ...(stats?.status === 'ok' ? { lastGoodAt: new Date() } : {}),
+        // При ошибке источника нет: на сайте остались прошлые данные
+        ...(stats?.source !== undefined ? { lastSyncSource: stats.source } : {}),
         ...(stats?.status !== undefined ? { lastSyncStatus: stats.status } : {}),
         ...(stats?.total !== undefined ? { lastSyncTotal: stats.total } : {}),
         ...(stats?.created !== undefined ? { lastSyncCreated: stats.created } : {}),
@@ -219,12 +232,14 @@ export class FeedLinksService {
     });
   }
 
-  async probe(id: number) {
+  async probe(id: number, source: 'primary' | 'backup' = 'primary') {
     const link = await this.findOne(id);
+    if (source === 'backup' && !link.backupFeedUrl) throw new BadRequestException('Резервная ссылка не задана');
+    const url = source === 'backup' ? (link.backupFeedUrl as string) : link.feedUrl;
     const started = Date.now();
     let res: Response;
     try {
-      res = await this.fetchPublic(link.feedUrl);
+      res = await this.fetchPublic(url);
     } catch (err) {
       return {
         ok: false,
@@ -273,6 +288,15 @@ export class FeedLinksService {
   private async assertRegion(regionId: number) {
     const region = await this.prisma.feedRegion.findUnique({ where: { id: regionId } });
     if (!region) throw new NotFoundException('Регион не найден');
+  }
+
+  /** Пустая строка убирает резерв; совпадение с основной ссылкой бессмысленно — обе упадут вместе */
+  private normalizeBackupUrl(raw: string | null | undefined, primary: string): string | null {
+    const url = raw?.trim();
+    if (!url) return null;
+    this.assertFeedUrl(url);
+    if (url === primary) throw new BadRequestException('Резервная ссылка совпадает с основной — нужна другая выгрузка этого ЖК');
+    return url;
   }
 
   private assertFeedUrl(url: string) {

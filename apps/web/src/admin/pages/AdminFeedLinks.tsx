@@ -23,6 +23,11 @@ type FeedLinkRow = {
   regionId: number;
   name: string;
   feedUrl: string;
+  /** Запасная выгрузка того же ЖК */
+  backupFeedUrl: string | null;
+  lastSyncSource: 'primary' | 'backup' | null;
+  /** Последнее успешное обновление */
+  lastGoodAt: string | null;
   blockName: string | null;
   provider: string;
   isEnabled: boolean;
@@ -65,7 +70,7 @@ const MEDIA_LABEL: Record<FeedLinkRow['mediaMode'], string> = {
 
 type DraftMap = Record<
   number,
-  Partial<Pick<FeedLinkRow, 'name' | 'feedUrl' | 'blockName' | 'provider' | 'isEnabled' | 'sortOrder' | 'regionId' | 'mediaMode'>>
+  Partial<Pick<FeedLinkRow, 'name' | 'feedUrl' | 'backupFeedUrl' | 'blockName' | 'provider' | 'isEnabled' | 'sortOrder' | 'regionId' | 'mediaMode'>>
 >;
 
 function formatDate(value: string | null) {
@@ -131,6 +136,7 @@ function FeedSyncStatus({ row, probe }: { row: FeedLinkRow; probe?: ProbeResult 
             {row.lastSyncError.length > 140 ? `${row.lastSyncError.slice(0, 140)}…` : row.lastSyncError}
           </div>
         ) : null}
+        {row.lastGoodAt ? <div className="text-xs text-muted-foreground">Данные на сайте от {formatDate(row.lastGoodAt)}</div> : null}
       </div>
     );
   }
@@ -148,11 +154,18 @@ function FeedSyncStatus({ row, probe }: { row: FeedLinkRow; probe?: ProbeResult 
 
     return (
       <div className="space-y-1">
-        <span className="inline-flex rounded-full bg-primary/10 text-primary px-2 py-0.5 text-xs font-medium">
-          OK
-        </span>
+        {row.lastSyncSource === 'backup' ? (
+          <span className="inline-flex rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-xs font-medium">Из резерва</span>
+        ) : (
+          <span className="inline-flex rounded-full bg-primary/10 text-primary px-2 py-0.5 text-xs font-medium">OK</span>
+        )}
         <div className="text-xs text-foreground">{summary}</div>
         {when ? <div className="text-xs text-muted-foreground">{when}</div> : null}
+        {row.lastSyncError ? (
+          <div className="max-w-[220px] whitespace-normal break-words text-xs text-amber-800" title={row.lastSyncError}>
+            {row.lastSyncError.length > 140 ? `${row.lastSyncError.slice(0, 140)}…` : row.lastSyncError}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -194,6 +207,7 @@ type FeedHistoryRow = {
   created: number | null;
   updated: number | null;
   errors: number | null;
+  source?: 'primary' | 'backup' | null;
   error: string | null;
 };
 
@@ -265,6 +279,7 @@ function FeedHistory({ id }: { id: number }) {
                 <span className={cn('rounded-full px-2 py-0.5 font-medium', st.cls)}>{st.text}</span>
                 <span>
                   {[
+                    h.source === 'backup' ? 'из резерва' : '',
                     h.total != null ? `${h.total} в фиде` : '',
                     h.created ? `+${h.created} новых` : '',
                     h.updated ? `${h.updated} обновлено` : '',
@@ -273,7 +288,7 @@ function FeedHistory({ id }: { id: number }) {
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
-                {h.error ? <span className="basis-full text-destructive">{h.error}</span> : null}
+                {h.error ? <span className={cn('basis-full', h.status === 'ok' ? 'text-amber-800' : 'text-destructive')}>{h.error}</span> : null}
               </li>
             );
           })}
@@ -299,6 +314,7 @@ export default function AdminFeedLinks() {
 
   const [newName, setNewName] = useState('');
   const [newFeedUrl, setNewFeedUrl] = useState('');
+  const [newBackupUrl, setNewBackupUrl] = useState('');
   const [newBlockName, setNewBlockName] = useState('');
   const [newRegionId, setNewRegionId] = useState<number | ''>('');
   const [newMediaMode, setNewMediaMode] = useState<FeedLinkRow['mediaMode']>('remote');
@@ -350,6 +366,7 @@ export default function AdminFeedLinks() {
         regionId: newRegionId,
         name,
         feedUrl,
+        backupFeedUrl: newBackupUrl.trim() || undefined,
         blockName: newBlockName.trim() || undefined,
         provider: 'profitbase',
         isEnabled: true,
@@ -360,6 +377,7 @@ export default function AdminFeedLinks() {
       toast.success('Фид добавлен');
       setNewName('');
       setNewFeedUrl('');
+      setNewBackupUrl('');
       setNewBlockName('');
       await qc.invalidateQueries({ queryKey: ['admin', 'feed-links'] });
     },
@@ -411,14 +429,15 @@ export default function AdminFeedLinks() {
   });
 
   const probeMutation = useMutation({
-    mutationFn: (id: number) => apiGet<ProbeResult>(`/admin/feed-links/${id}/probe`),
-    onMutate: (id) => setProbingId(id),
-    onSuccess: (result, id) => {
-      setProbeResults((prev) => ({ ...prev, [id]: result }));
+    mutationFn: (v: { id: number; source: 'primary' | 'backup' }) =>
+      apiGet<ProbeResult>(`/admin/feed-links/${v.id}/probe${v.source === 'backup' ? '?source=backup' : ''}`),
+    onMutate: (v) => setProbingId(v.id),
+    onSuccess: (result, { id, source }) => {
+      if (source === 'primary') setProbeResults((prev) => ({ ...prev, [id]: result }));
       if (result.ok) {
-        toast.success(`Фид доступен: ${result.offerCount} объектов${result.format ? ` (${FORMAT_LABEL[result.format] ?? result.format})` : ''}`);
+        toast.success(`${source === 'backup' ? 'Резерв отвечает' : 'Фид доступен'}: ${result.offerCount} объектов${result.format ? ` (${FORMAT_LABEL[result.format] ?? result.format})` : ''}`);
       } else {
-        toast.error(result.error ?? 'Фид недоступен');
+        toast.error(result.error ?? (source === 'backup' ? 'Резерв недоступен' : 'Фид недоступен'));
       }
     },
     onError: (e) => {
@@ -433,6 +452,7 @@ export default function AdminFeedLinks() {
       ...row,
       name: patch.name ?? row.name,
       feedUrl: patch.feedUrl ?? row.feedUrl,
+      backupFeedUrl: patch.backupFeedUrl ?? row.backupFeedUrl,
       blockName: patch.blockName ?? row.blockName,
       provider: patch.provider ?? row.provider,
       isEnabled: patch.isEnabled ?? row.isEnabled,
@@ -670,7 +690,7 @@ export default function AdminFeedLinks() {
                           <div className="flex justify-end gap-1">
                             <IconAction
                               label="Проверить ссылку"
-                              onClick={() => probeMutation.mutate(row.id)}
+                              onClick={() => probeMutation.mutate({ id: row.id, source: 'primary' })}
                               disabled={probingId === row.id}
                               icon={probingId === row.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Radar className="h-4 w-4" />}
                             />
@@ -710,7 +730,8 @@ export default function AdminFeedLinks() {
                       {editing ? (
                         <tr className="bg-muted/30">
                           <td colSpan={8} className="px-3 pb-4 pt-1">
-                            <div className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-2 lg:grid-cols-5">
+                            {/* На телефоне таблица шире экрана: форма держится в видимой части */}
+                            <div className="grid gap-3 rounded-xl border bg-card p-4 max-md:sticky max-md:left-3 max-md:w-[calc(100vw-3.625rem)] md:grid-cols-2 lg:grid-cols-5">
                               <label className="text-xs space-y-1">
                                 <span className="text-muted-foreground">Название фида</span>
                                 <Input value={d.name} onChange={(e) => patchRow(row.id, { name: e.target.value })} className="h-9" />
@@ -760,6 +781,34 @@ export default function AdminFeedLinks() {
                                   className="h-9 font-mono text-xs"
                                 />
                               </label>
+                              <div className="space-y-1 text-xs md:col-span-2 lg:col-span-5">
+                                <label htmlFor={`backup-${row.id}`} className="text-muted-foreground">
+                                  Резервная ссылка (необязательно)
+                                </label>
+                                <div className="flex gap-2">
+                                  <Input
+                                    id={`backup-${row.id}`}
+                                    value={d.backupFeedUrl ?? ''}
+                                    onChange={(e) => patchRow(row.id, { backupFeedUrl: e.target.value })}
+                                    placeholder="https://… другая выгрузка этого же ЖК"
+                                    className="h-9 min-w-0 flex-1 font-mono text-xs"
+                                  />
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-9 shrink-0"
+                                    disabled={!row.backupFeedUrl || d.backupFeedUrl !== row.backupFeedUrl || probingId === row.id}
+                                    onClick={() => probeMutation.mutate({ id: row.id, source: 'backup' })}
+                                  >
+                                    Проверить
+                                  </Button>
+                                </div>
+                                <p className="text-muted-foreground">
+                                  Если основная ссылка не отвечает или отдаёт пустой файл, цены и статусы возьмём отсюда. Если не ответит и она,
+                                  на сайте останутся прошлые данные.
+                                </p>
+                              </div>
                               <div className="flex flex-wrap gap-2 md:col-span-2 lg:col-span-5">
                                 <Button
                                   type="button"
@@ -796,7 +845,9 @@ export default function AdminFeedLinks() {
                       {showHistory ? (
                         <tr className="bg-muted/30">
                           <td colSpan={8} className="px-3 pb-4 pt-1">
-                            <FeedHistory id={row.id} />
+                            <div className="max-md:sticky max-md:left-3 max-md:w-[calc(100vw-3.625rem)]">
+                              <FeedHistory id={row.id} />
+                            </div>
                           </td>
                         </tr>
                       ) : null}
@@ -840,6 +891,15 @@ export default function AdminFeedLinks() {
               value={newFeedUrl}
               onChange={(e) => setNewFeedUrl(e.target.value)}
               placeholder="https://pb....profitbase.ru/export/profitbase_xml/..."
+              className="font-mono text-xs"
+            />
+          </label>
+          <label className="text-sm space-y-1 md:col-span-2">
+            <span className="text-muted-foreground">Резервная ссылка (необязательно): другая выгрузка этого же ЖК</span>
+            <Input
+              value={newBackupUrl}
+              onChange={(e) => setNewBackupUrl(e.target.value)}
+              placeholder="https://..."
               className="font-mono text-xs"
             />
           </label>

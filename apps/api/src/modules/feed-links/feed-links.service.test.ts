@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FeedLinksService } from './feed-links.service';
 
 describe('FeedLinksService.countLots', () => {
@@ -58,5 +58,32 @@ describe('FeedLinksService.overviewAdmin', () => {
       listings: { active: 163, reserved: 0, sold: 4, total: 167 },
     });
     expect(rows[1].block).toBeNull();
+  });
+});
+
+describe('FeedLinksService: резервная ссылка', () => {
+  const MAIN = 'https://a.example.com/feed';
+  const make = (current: Record<string, unknown> = {}) => {
+    const update = vi.fn(async ({ data }) => data);
+    const prisma = { feedLink: { findUnique: async () => ({ id: 1, feedUrl: MAIN, backupFeedUrl: null, ...current }), update }, auditEvent: { create: async () => ({}) } };
+    return { svc: new FeedLinksService(prisma as never), update };
+  };
+  it('сохраняется и убирается пустой строкой', async () => {
+    const { svc } = make();
+    expect(await svc.updateAdmin(1, { backupFeedUrl: ' https://b.example.com/x ' })).toMatchObject({ backupFeedUrl: 'https://b.example.com/x' });
+    expect(await svc.updateAdmin(1, { backupFeedUrl: '' })).toMatchObject({ backupFeedUrl: null });
+  });
+  it('не может совпасть с основной и вести во внутреннюю сеть', async () => {
+    await expect(make().svc.updateAdmin(1, { backupFeedUrl: MAIN })).rejects.toThrow('совпадает');
+    await expect(make().svc.updateAdmin(1, { backupFeedUrl: 'http://127.0.0.1/x' })).rejects.toThrow('внешний');
+    await expect(make({ backupFeedUrl: 'https://b.example.com/x' }).svc.updateAdmin(1, { feedUrl: 'https://b.example.com/x' })).rejects.toThrow('совпадает');
+  });
+  it('правка других полей резерв не трогает', async () => {
+    expect(await make().svc.updateAdmin(1, { sortOrder: 1 })).toEqual({ sortOrder: 1 });
+  });
+  it('успешный прогон двигает дату данных, ошибка — нет', async () => {
+    const { svc } = make();
+    expect(await svc.markSynced(1, { status: 'ok', source: 'backup' })).toMatchObject({ lastSyncSource: 'backup', lastGoodAt: expect.any(Date) });
+    expect(await svc.markSynced(1, { status: 'error', errorMessage: 'x' })).not.toHaveProperty('lastGoodAt');
   });
 });

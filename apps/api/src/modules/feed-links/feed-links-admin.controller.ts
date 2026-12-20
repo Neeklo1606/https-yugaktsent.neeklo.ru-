@@ -67,8 +67,9 @@ export class FeedLinksAdminController {
   @Get(':id/probe')
   @Roles('admin', 'editor')
   @ApiOperation({ summary: 'Проверить доступность фида и число объектов' })
-  probe(@Param('id', ParseIntPipe) id: number) {
-    return this.service.probe(id);
+  @ApiQuery({ name: 'source', required: false, enum: ['primary', 'backup'] })
+  probe(@Param('id', ParseIntPipe) id: number, @Query('source') source?: string) {
+    return this.service.probe(id, source === 'backup' ? 'backup' : 'primary');
   }
 
   @Post(':id/mark-synced')

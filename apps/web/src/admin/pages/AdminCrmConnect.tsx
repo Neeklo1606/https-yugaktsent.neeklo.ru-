@@ -28,9 +28,11 @@ type CrmStatus = {
 type Delivery = {
   id: number;
   channel: string;
-  status: 'ok' | 'failed';
+  status: 'ok' | 'failed' | 'pending';
   error: string | null;
   attempts: number;
+  /** Когда сайт повторит сам; null — только кнопкой */
+  nextRetryAt: string | null;
   isTest: boolean;
   createdAt: string;
   updatedAt: string;
@@ -341,7 +343,7 @@ export default function AdminCrmConnect() {
           <div>
             <h2 className="text-[16px] font-semibold">Журнал отправок</h2>
             <p className="text-[13px] text-muted-foreground">
-              Куда и когда ушла каждая заявка. {failedTotal ? `За 7 дней не дошло: ${failedTotal}.` : 'Неудачных за 7 дней нет.'}
+              Куда и когда ушла каждая заявка. Недошедшие сайт отправляет снова сам в течение суток. {failedTotal ? `За 7 дней не дошло: ${failedTotal}.` : 'Неудачных за 7 дней нет.'}
             </p>
           </div>
           <div role="tablist" aria-label="Фильтр журнала" className="inline-flex h-9 rounded-lg border border-border p-0.5">
@@ -382,9 +384,9 @@ export default function AdminCrmConnect() {
           <ul className="divide-y divide-border">
             {deliveries.data.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-                <span className={cn('inline-flex w-24 items-center gap-1.5 text-[13px] font-medium', d.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive')}>
-                  {d.status === 'ok' ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
-                  {d.status === 'ok' ? 'Дошла' : 'Не дошла'}
+                <span className={cn('inline-flex w-24 items-center gap-1.5 text-[13px] font-medium', d.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : d.status === 'pending' ? 'text-muted-foreground' : 'text-destructive')}>
+                  {d.status === 'ok' ? <CheckCircle2 className="h-4 w-4" /> : d.status === 'pending' ? <Send className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+                  {d.status === 'ok' ? 'Дошла' : d.status === 'pending' ? 'В пути' : 'Не дошла'}
                 </span>
                 <span className="min-w-[110px] text-[13px]">{deliveryChannelLabel(d.channel)}</span>
                 <span className="min-w-[120px] text-[13px]">
@@ -401,6 +403,7 @@ export default function AdminCrmConnect() {
                 <span className="text-[12px] text-muted-foreground">
                   {formatDeliveryTime(d.updatedAt)}
                   {d.attempts > 1 ? ` · попыток: ${d.attempts}` : ''}
+                  {d.status === 'failed' && !d.isTest ? (d.nextRetryAt ? ` · повторим сами: ${formatDeliveryTime(d.nextRetryAt)}` : ' · повторите вручную') : ''}
                 </span>
                 {d.error ? <span className="basis-full text-[12px] text-destructive sm:basis-auto sm:flex-1">{d.error}</span> : <span className="flex-1" />}
                 {d.status === 'failed' && d.request ? (
