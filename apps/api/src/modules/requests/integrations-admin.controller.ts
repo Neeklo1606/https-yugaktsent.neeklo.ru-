@@ -7,6 +7,7 @@ import { LeadWebhookService } from './lead-webhook.service';
 import { LeadNotifierService } from './lead-notifier.service';
 import { amocrmEnabled, bitrix24Enabled, isOn, maxEnabled, parseMaxChatIds, topnlabEnabled } from '../content/lead-processors';
 import { humanDeliveryError } from './crm-providers';
+import { nextAutoRetryAt } from './lead-retry';
 
 const CRM_CHANNELS = ['topnlab', 'amocrm', 'bitrix24', 'webhook'] as const;
 type CrmChannel = (typeof CRM_CHANNELS)[number];
@@ -163,6 +164,7 @@ export class IntegrationsAdminController {
       status: r.status,
       error: r.error ? humanDeliveryError(r.error) : null,
       attempts: r.attempts,
+      nextRetryAt: nextAutoRetryAt(r),
       isTest: r.isTest,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,

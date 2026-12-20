@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Request as DbRequest } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -26,6 +26,7 @@ import {
   sendMaxMessage,
   sendTopnlabLead,
 } from './lead-channels';
+import { RETRY_TICK_MS, isAutoRetryable, retryDueAt, RETRY_WINDOW_MS, MAX_ATTEMPTS } from './lead-retry';
 import { pickUtm, sendAmoLead, sendBitrixLead, type UtmTags } from './crm-providers';
 
 /** Каналы, которые есть в журнале отправок и которые можно повторить. */
@@ -47,10 +48,15 @@ const TEST_LEAD = (siteUrl: string): LeadInfo => ({
 /**
  * Новая заявка → все включённые каналы: CRM-вебхук, Telegram, MAX, TopnLab.
  * Вызывается после сохранения заявки и не задерживает ответ посетителю (fire-and-forget).
+ *
+ * Перед отправкой в журнал пишется строка «pending» на каждый включённый канал. Если канал не принял
+ * заявку или сервер перезапустился на полпути, строку подбирает фоновый повтор (см. lead-retry.ts).
  */
 @Injectable()
-export class LeadNotifierService {
+export class LeadNotifierService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(LeadNotifierService.name);
+  private retryTimer?: ReturnType<typeof setInterval>;
+  private retrying = false;
   private readonly siteUrl = process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || 'https://www.ugakcent.ru';
   /** Подменяется в тестах. */
   fetchImpl: FetchLike = (url, init) => fetch(url, init);
@@ -60,6 +66,15 @@ export class LeadNotifierService {
     private readonly webhook: LeadWebhookService,
     private readonly telegram: TelegramNotifyService,
   ) {}
+
+  onModuleInit(): void {
+    this.retryTimer = setInterval(() => void this.retryDue(), RETRY_TICK_MS);
+    this.retryTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    clearInterval(this.retryTimer);
+  }
 
   async loadSettings(): Promise<LeadChannelSettings> {
     const rows = await this.prisma.siteSetting.findMany({
@@ -79,12 +94,73 @@ export class LeadNotifierService {
   async notifyAll(row: DbRequest, only?: LeadChannelName): Promise<Record<string, ChannelResult>> {
     const s = await this.loadSettings();
     const channels = this.buildChannels(s, row).filter((c) => !only || c.name === only);
+    const pending = only ? null : await this.openDeliveries(row.id, channels);
     const results: Array<{ channel: string; status: 'ok' | 'failed'; error?: string }> = [];
     const out = await runLeadChannels(row.id, channels, this.logger, (channel, status, error) => {
       results.push({ channel, status, error });
     });
-    if (!only) await this.logDeliveries(row.id, results, false);
+    if (pending) await this.closeDeliveries(row.id, pending, results);
     return out;
+  }
+
+  /** Строки «pending» до отправки: channel → id. Сбой журнала отправке не мешает. */
+  private async openDeliveries(requestId: number, channels: LeadChannel[]): Promise<Map<string, number>> {
+    const ids = new Map<string, number>();
+    try {
+      for (const ch of channels) {
+        if (!(await ch.enabled())) continue;
+        const d = await this.prisma.leadDelivery.create({ data: { requestId, channel: ch.name, status: 'pending' } });
+        ids.set(ch.name, d.id);
+      }
+    } catch (e) {
+      this.logger.warn(`Lead delivery log failed for request ${requestId}: ${safeError(e)}`);
+    }
+    return ids;
+  }
+
+  private async closeDeliveries(
+    requestId: number,
+    ids: Map<string, number>,
+    results: Array<{ channel: string; status: 'ok' | 'failed'; error?: string }>,
+  ): Promise<void> {
+    await this.logDeliveries(requestId, results.filter((r) => !ids.has(r.channel)), false);
+    for (const r of results) {
+      const id = ids.get(r.channel);
+      if (!id) continue;
+      await this.prisma.leadDelivery
+        .update({ where: { id }, data: { status: r.status, error: r.error ? r.error.slice(0, 300) : null } })
+        .catch((e) => this.logger.warn(`Lead delivery log failed for request ${requestId}: ${safeError(e)}`));
+    }
+  }
+
+  /** Фоновый повтор недошедших заявок. Один проход за раз; ошибки — только в лог. */
+  async retryDue(now = new Date()): Promise<number> {
+    if (this.retrying) return 0;
+    this.retrying = true;
+    let sent = 0;
+    try {
+      const rows = await this.prisma.leadDelivery.findMany({
+        where: {
+          isTest: false,
+          requestId: { not: null },
+          status: { in: ['failed', 'pending'] },
+          attempts: { lt: MAX_ATTEMPTS },
+          createdAt: { gte: new Date(now.getTime() - RETRY_WINDOW_MS) },
+        },
+        orderBy: { updatedAt: 'asc' },
+        take: 200,
+      });
+      for (const d of rows) {
+        if (!isAutoRetryable(d) || retryDueAt(d).getTime() > now.getTime()) continue;
+        const r = await this.retryDelivery(d.id).catch((e) => ({ ok: false, error: safeError(e) }));
+        if (r.ok) sent += 1;
+      }
+    } catch (e) {
+      this.logger.warn(`Lead retry pass failed: ${safeError(e)}`);
+    } finally {
+      this.retrying = false;
+    }
+    return sent;
   }
 
   private buildChannels(s: LeadChannelSettings, row: DbRequest): LeadChannel[] {
@@ -164,6 +240,12 @@ export class LeadNotifierService {
     if (!(LEAD_CHANNEL_NAMES as readonly string[]).includes(d.channel)) throw new NotFoundException('Неизвестный канал');
     const row = await this.prisma.request.findUnique({ where: { id: d.requestId } });
     if (!row) throw new NotFoundException('Заявка удалена');
+    // Забираем строку: кнопка «Повторить» и фоновый повтор не отправят одну заявку дважды
+    const claimed = await this.prisma.leadDelivery.updateMany({
+      where: { id: d.id, status: d.status, attempts: d.attempts },
+      data: { status: 'pending', attempts: { increment: 1 } },
+    });
+    if (!claimed.count) return { ok: false, error: 'Заявка уже отправляется — обновите журнал' };
     const res: { status?: 'ok' | 'failed'; error?: string } = {};
     const s = await this.loadSettings();
     const ch = this.buildChannels(s, row).find((c) => c.name === d.channel)!;
@@ -171,10 +253,13 @@ export class LeadNotifierService {
       res.status = st;
       res.error = err;
     });
-    if (!res.status) return { ok: false, error: 'Канал сейчас не настроен — заполните подключение' };
+    if (!res.status) {
+      res.status = 'failed';
+      res.error = 'Канал сейчас не настроен — заполните подключение';
+    }
     await this.prisma.leadDelivery.update({
       where: { id: d.id },
-      data: { status: res.status, error: res.error ? res.error.slice(0, 300) : null, attempts: { increment: 1 } },
+      data: { status: res.status, error: res.error ? res.error.slice(0, 300) : null },
     });
     return res.status === 'ok' ? { ok: true } : { ok: false, error: res.error };
   }

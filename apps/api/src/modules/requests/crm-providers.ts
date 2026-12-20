@@ -202,7 +202,7 @@ export async function sendAmoLead(
 export function humanDeliveryError(raw: string | null | undefined): string {
   const s = String(raw ?? '').trim();
   if (!s) return 'Неизвестная ошибка';
-  if (/timeout/i.test(s)) return 'CRM не ответила за 5 секунд — повторите позже';
+  if (/timeout/i.test(s)) return 'Нет ответа за 5 секунд. Проверьте, пришла ли заявка, и повторите';
   if (/HTTP 401|HTTP 403/.test(s)) return 'Доступ запрещён — проверьте ключ или токен';
   if (/HTTP 404/.test(s)) return 'Адрес не найден — проверьте ссылку подключения';
   if (/HTTP 429/.test(s)) return 'CRM ограничила частоту запросов — повторите через минуту';
