@@ -265,10 +265,10 @@ describe('ипотека', () => {
   });
 
   it('программы из настроек сайта, пусто или битый JSON — по умолчанию', () => {
-    expect(parseMortgagePrograms('')[0].name).toBe('Семейная, 1 ребёнок');
-    expect(parseMortgagePrograms('{oops')[0].rate).toBe(10);
-    expect(parseMortgagePrograms('[{"name":"IT","rate":"5,5"},{"name":"","rate":3},{"name":"X","rate":200}]')).toEqual([
-      { name: 'IT', rate: 5.5 },
+    expect(parseMortgagePrograms('')[0].name).toBe('Базовая');
+    expect(parseMortgagePrograms('{oops')[0].rate).toBe(20);
+    expect(parseMortgagePrograms('[{"name":"Семейная","rate":6},{"name":"Стандартная","rate":"18,5"},{"name":"","rate":3},{"name":"X","rate":200}]')).toEqual([
+      { name: 'Стандартная', rate: 18.5 },
     ]);
   });
 

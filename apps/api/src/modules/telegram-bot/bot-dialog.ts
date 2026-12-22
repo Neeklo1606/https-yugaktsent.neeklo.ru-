@@ -591,15 +591,21 @@ export interface MortgageProgram {
   note?: string;
 }
 
-/** Как на сайте (apps/web/src/redesign/components/mortgage/mortgage-math.ts): пустая настройка — эти программы. */
+/** Как на сайте (apps/web/src/redesign/components/mortgage/mortgage-math.ts): пустая настройка — эти программы.
+ * Льготных нет: у них лимит суммы и срока, доступность для лота подтверждает банк. */
 export const DEFAULT_MORTGAGE_PROGRAMS: MortgageProgram[] = [
-  { name: 'Семейная, 1 ребёнок', rate: 10, note: 'кредит до 6 млн ₽, льготная ставка не дольше 15 лет' },
-  { name: 'Семейная, 2 детей', rate: 8, note: 'кредит до 8 млн ₽, льготная ставка не дольше 15 лет' },
-  { name: 'Семейная, 3 и больше детей', rate: 6, note: 'кредит до 10 млн ₽; льготная ставка не дольше 15 лет' },
-  { name: 'Базовая', rate: 20, note: 'рыночная ставка, уточняйте' },
+  { name: 'Базовая', rate: 20, note: 'рыночная ставка для примера, точную назовёт банк' },
 ];
 
-/** Настройка mortgage_programs_json; пусто или битый JSON — программы по умолчанию. */
+/** Льготная программа по названию — копия isPreferentialProgram с сайта */
+export function isPreferentialProgram(name: string): boolean {
+  return (
+    /сем(ей|ь)|льготн|субсид|гос[а-яё.]*\s*поддержк|сельск|военн|дальневост|арктич/i.test(name) ||
+    /(^|[^a-zа-яё])(it|ит|айти)([^a-zа-яё]|$)/i.test(name)
+  );
+}
+
+/** Настройка mortgage_programs_json без льготных; пусто или битый JSON — программы по умолчанию. */
 export function parseMortgagePrograms(raw: string | null | undefined): MortgageProgram[] {
   if (!raw?.trim()) return DEFAULT_MORTGAGE_PROGRAMS;
   try {
@@ -610,7 +616,7 @@ export function parseMortgagePrograms(raw: string | null | undefined): MortgageP
       if (!row || typeof row !== 'object') continue;
       const r = row as Record<string, unknown>;
       const rate = typeof r.rate === 'string' ? Number(r.rate.replace(',', '.')) : r.rate;
-      if (typeof r.name !== 'string' || !r.name.trim()) continue;
+      if (typeof r.name !== 'string' || !r.name.trim() || isPreferentialProgram(r.name)) continue;
       if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 100) continue;
       out.push({
         name: r.name.trim(),
@@ -675,7 +681,7 @@ export function mortgageResultHtml(
     '<b>Платёж в месяц:</b>',
     ...rows,
     '',
-    '<i>Расчёт примерный. Точную ставку и одобрение подберёт ипотечный специалист — бесплатно.</i>',
+    '<i>Условия ипотеки зависят от выбранного лота и банка. Расчёт примерный. Точную ставку и одобрение подберёт ипотечный специалист — бесплатно.</i>',
   ].join('\n');
 }
 

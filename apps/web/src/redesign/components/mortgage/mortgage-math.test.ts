@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { groupMortgagePrograms, mortgageProgramKind, requiredMonthlyIncome } from './mortgage-math';
 import {
   annuityPayment,
   calcMortgage,
   DEFAULT_MORTGAGE_PROGRAMS,
   formatRub,
+  isPreferentialProgram,
   parseMortgageBanks,
   parseMortgagePrograms,
+  requiredMonthlyIncome,
 } from './mortgage-math';
 
 describe('annuityPayment', () => {
@@ -58,13 +59,17 @@ describe('настройки программ и банков', () => {
   });
 
   it('читает программы из настройки, пропуская кривые строки', () => {
-    const list = parseMortgagePrograms('[{"name":"Семейная","rate":6,"note":"для семей"},{"name":"","rate":3},{"name":"Х","rate":"x"}]');
-    expect(list).toEqual([{ name: 'Семейная', rate: 6, note: 'для семей' }]);
+    const list = parseMortgagePrograms('[{"name":"Стандартная","rate":19,"note":"рыночная"},{"name":"","rate":3},{"name":"Х","rate":"x"}]');
+    expect(list).toEqual([{ name: 'Стандартная', rate: 19, note: 'рыночная' }]);
   });
 
   it('банки без настройки не выдумываем', () => {
     expect(parseMortgageBanks(undefined)).toEqual([]);
     expect(parseMortgageBanks('[{"name":"Сбер","rate":"5,9"}]')).toEqual([{ name: 'Сбер', rate: 5.9 }]);
+  });
+
+  it('льготная ставка в списке банков не показывается', () => {
+    expect(parseMortgageBanks('[{"name":"Сбер, семейная","rate":6},{"name":"Сбер","rate":19}]')).toEqual([{ name: 'Сбер', rate: 19 }]);
   });
 
   it('формат рублей с разрядами', () => {
@@ -73,28 +78,19 @@ describe('настройки программ и банков', () => {
 });
 
 
-describe('ориентир по доходу и виды программ', () => {
+describe('ориентир по доходу и льготные программы', () => {
   it('доход — платёж ×2, округлённый вверх до тысячи', () => {
     expect(requiredMonthlyIncome(46_321)).toBe(93_000);
     expect(requiredMonthlyIncome(0)).toBe(0);
     expect(requiredMonthlyIncome(Number.NaN)).toBe(0);
   });
-  it('вид программы по названию', () => {
-    expect(mortgageProgramKind('Семейная, 2 детей')).toBe('family');
-    expect(mortgageProgramKind('IT-ипотека')).toBe('it');
-    expect(mortgageProgramKind('Ипотека для IT')).toBe('it');
-    expect(mortgageProgramKind('Базовая')).toBe('standard');
-    expect(mortgageProgramKind('Дальневосточная')).toBe('other');
-    expect(mortgageProgramKind('Digital')).toBe('other');
+  it('льготные программы по названию', () => {
+    for (const n of ['Семейная, 2 детей', 'IT-ипотека', 'ИТ-ипотека', 'Ипотека для IT', 'Сельская', 'Для молодой семьи', 'Субсидированная от застройщика', 'Гос. поддержка', 'С государственной поддержкой']) expect(isPreferentialProgram(n)).toBe(true);
+    for (const n of ['Базовая', 'Стандартная', 'Digital']) expect(isPreferentialProgram(n)).toBe(false);
   });
-  it('группировка сохраняет порядок', () => {
-    const g = groupMortgagePrograms([
-      { name: 'Семейная, 1 ребёнок', rate: 10 },
-      { name: 'Базовая', rate: 20 },
-      { name: 'Семейная, 2 детей', rate: 8 },
-    ]);
-    expect(g.family.map((p) => p.rate)).toEqual([10, 8]);
-    expect(g.standard).toHaveLength(1);
-    expect(g.it).toHaveLength(0);
+  it('льготных программ нет ни по умолчанию, ни из настроек', () => {
+    expect(DEFAULT_MORTGAGE_PROGRAMS.some((p) => isPreferentialProgram(p.name))).toBe(false);
+    expect(parseMortgagePrograms('[{"name":"Семейная","rate":6},{"name":"Базовая","rate":19}]')).toEqual([{ name: 'Базовая', rate: 19 }]);
+    expect(parseMortgagePrograms('[{"name":"Семейная","rate":6}]')).toBe(DEFAULT_MORTGAGE_PROGRAMS);
   });
 });

@@ -191,7 +191,7 @@ export default function AdminSettings() {
             </div>
             <RateTable
               title="Ипотечные программы"
-              hint="Пока список пустой, калькулятор показывает программы по умолчанию, заданные разработчиком. Добавьте хотя бы одну строку — и сайт будет показывать только ваш список."
+              hint="Пока список пустой, калькулятор показывает программы по умолчанию, заданные разработчиком. Добавьте хотя бы одну строку — и сайт будет показывать только ваш список. Льготные программы (семейная, IT и другие) калькулятор не показывает: их подтверждает банк для конкретного лота."
               rows={programs}
               onChange={setPrograms}
               withNote
@@ -299,7 +299,7 @@ function RateTable({
           <div key={i} className="flex flex-wrap gap-2 sm:flex-nowrap">
             <input
               aria-label={`${title}: название, строка ${i + 1}`}
-              placeholder="Например: Семейная"
+              placeholder="Например: Базовая"
               value={r.name}
               onChange={(e) => set(i, { name: e.target.value })}
               className="h-9 flex-1 rounded-lg border px-3 text-sm"

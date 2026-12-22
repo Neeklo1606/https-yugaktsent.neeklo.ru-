@@ -136,7 +136,7 @@ const QUICK_LINKS: { label: string; params?: Record<string, string>; href?: stri
   { label: 'До 8 млн', params: { price_max: '8000000', group: 'flats' } },
   { label: 'Сдача в 2027', params: { deadline: '2027' } },
   { label: 'Апартаменты', params: { housing: 'aparthotel' } },
-  { label: 'Семейная ипотека', href: '/mortgage' },
+  { label: 'Ипотека', href: '/mortgage' },
 ];
 
 function quickLinkHref(link: (typeof QUICK_LINKS)[number], regionId: number | null | undefined): string {

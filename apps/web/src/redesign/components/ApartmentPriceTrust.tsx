@@ -11,11 +11,6 @@ import {
   priceAriaLabel,
   PRICE_ON_REQUEST_CLASS,
 } from '@/redesign/lib/display-price';
-import {
-  estimateMortgageMonthlyPayment,
-  formatRubMonthly,
-  MORTGAGE_ESTIMATE_DISCLAIMER,
-} from '@/redesign/lib/mortgage-estimate';
 import { cn } from '@/lib/utils';
 import ObjectPageActionBar from '@/redesign/components/ObjectPageActionBar';
 import { formatUpdatedAt } from '@/redesign/lib/apartment-page-facts';
@@ -89,7 +84,6 @@ const ApartmentPriceTrust = ({
   const priceHidden = isPriceHidden(apartment.price);
   const ppmDisplay = formatPricePerMeterSafe(apartment.price, apartment.area);
   const ppmHidden = isPriceFallbackText(ppmDisplay);
-  const mortgageMonthly = !priceHidden ? estimateMortgageMonthlyPayment({ priceRub: apartment.price }) : null;
   const dl = realValue(deadline);
   const showDeadline = dl && !/^(строится|сдан|проект)$/i.test(dl);
   const addr = realValue(address);
@@ -178,13 +172,6 @@ const ApartmentPriceTrust = ({
             </div>
           ))}
         </dl>
-      ) : null}
-
-      {mortgageMonthly != null ? (
-        <p className="mt-3 text-[13px] text-muted-foreground lg:[@media(max-height:820px)]:hidden" title={MORTGAGE_ESTIMATE_DISCLAIMER}>
-          Ипотека от <span className="font-semibold text-foreground">{formatRubMonthly(mortgageMonthly)}</span>
-          <span className="ml-1 text-[12px]">· примерный расчёт</span>
-        </p>
       ) : null}
 
       {/* На телефоне те же кнопки уже в нижней липкой панели — в карточке не дублируем */}

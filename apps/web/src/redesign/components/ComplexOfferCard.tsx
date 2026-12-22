@@ -8,8 +8,6 @@ import { completionQuarterPassed, complexMinPrice, complexPopularCompletionLine,
 import { formatPriceFrom, formatPriceFromExact, normalizePriceValue } from '@/redesign/lib/display-price';
 import { parseApiBlockId, useFavorites } from '@/shared/hooks/useFavorites';
 import { prefetchHandlers } from '@/shared/lib/route-prefetch';
-import { useMortgagePrograms } from '@/redesign/hooks/useMortgagePrograms';
-import { defaultMonthlyPayment, formatRub } from '@/redesign/components/mortgage/mortgage-math';
 
 /*
  * Карточка ЖК по референсу LiveGrid — одна для главной («Популярные ЖК»), каталога,
@@ -147,9 +145,6 @@ export default function ComplexOfferCard({
   const statusLine = overdue
     ? `Срок сдачи по данным застройщика: ${completion}`
     : [statusLabel, deadline && deadline !== statusLabel ? deadline : ''].filter(Boolean).join(' · ');
-  // «Ипотека от … ₽/мес» — формула и параметры калькулятора по умолчанию (взнос 20 %, 20 лет, первая программа)
-  const programs = useMortgagePrograms();
-  const monthly = minPrice != null ? defaultMonthlyPayment(minPrice, programs) : null;
   // Статус, адрес и срок — одной строкой: на телефоне карточка была 550 px, из них 90 px на три строки мета
 
   const onLike = (e: MouseEvent) => {
@@ -182,9 +177,6 @@ export default function ComplexOfferCard({
 
         {minPrice != null ? (
           <p className="mt-1 text-[17px] font-bold tabular-nums text-foreground">{formatPriceFrom(minPrice)}</p>
-        ) : null}
-        {monthly != null ? (
-          <p className="text-[12px] tabular-nums text-muted-foreground">Ипотека от {formatRub(monthly)}/мес</p>
         ) : null}
 
         <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[14px] text-muted-foreground">

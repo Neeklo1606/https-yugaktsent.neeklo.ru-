@@ -14,8 +14,6 @@ import {
   twoGisRouteUrl,
   yandexSearchUrl,
 } from './complex-about';
-import { DEFAULT_MORTGAGE_PROGRAMS, defaultMonthlyPayment, calcMortgage } from '@/redesign/components/mortgage/mortgage-math';
-import { DEFAULT_ESTIMATE_RATE_PCT, MORTGAGE_ESTIMATE_DISCLAIMER } from './mortgage-estimate';
 import { paymentShares, priceSliderRange } from '@/redesign/components/mortgage/MortgageCalculator';
 
 describe('buildComplexStats', () => {
@@ -150,21 +148,7 @@ describe('faqChipLabel', () => {
   });
 });
 
-describe('ипотека: программы по умолчанию и ползунки', () => {
-  it('первая — семейная с одним ребёнком, 10 %; затем 8 и 6 %; IT-ипотеки нет', () => {
-    expect(DEFAULT_MORTGAGE_PROGRAMS.map((p) => p.rate)).toEqual([10, 8, 6, 20]);
-    expect(DEFAULT_MORTGAGE_PROGRAMS[0].name).toBe('Семейная, 1 ребёнок');
-    expect(DEFAULT_MORTGAGE_PROGRAMS.some((p) => /IT/i.test(p.name))).toBe(false);
-    expect(DEFAULT_ESTIMATE_RATE_PCT).toBe(10);
-    expect(MORTGAGE_ESTIMATE_DISCLAIMER).toContain('ставке 10%');
-  });
-  it('«Ипотека от» на карточках считается по 10 %', () => {
-    const price = 8_000_000;
-    expect(defaultMonthlyPayment(price, DEFAULT_MORTGAGE_PROGRAMS)).toBeCloseTo(
-      calcMortgage({ price, downPayment: 1_600_000, years: 20, ratePct: 10 }).monthlyPayment,
-      6,
-    );
-  });
+describe('ипотека: ползунки', () => {
   it('диапазон цены включает цену объекта', () => {
     expect(priceSliderRange(8_930_000)).toEqual({ min: 1_000_000, max: 30_000_000, step: 100_000 });
     expect(priceSliderRange(23_500_000).max).toBe(47_000_000);

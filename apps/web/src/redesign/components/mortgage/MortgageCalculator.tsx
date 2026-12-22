@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { BadgeCheck, Baby, Briefcase, Cpu, Landmark } from 'lucide-react';
+import { BadgeCheck, Briefcase } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { settingOptional, useSiteSettings } from '@/redesign/hooks/useSiteSettings';
@@ -7,18 +7,14 @@ import { typo } from '@/shared/lib/typography';
 import { formatSliderPrice } from '@/redesign/lib/display-price';
 import {
   calcMortgage,
-  DEFAULT_MORTGAGE_PROGRAMS,
-  DEFAULT_MORTGAGE_RATES_SOURCE,
   formatRate,
-  groupMortgagePrograms,
+  MORTGAGE_CONDITIONS_TEXT,
   MORTGAGE_DEFAULT_DOWN_PCT,
   MORTGAGE_DEFAULT_YEARS,
   formatRub,
   parseMortgageBanks,
   parseMortgagePrograms,
   requiredMonthlyIncome,
-  type MortgageProgram,
-  type MortgageProgramKind,
 } from '@/redesign/components/mortgage/mortgage-math';
 
 type Props = {
@@ -44,9 +40,6 @@ const DEFAULT_YEARS = MORTGAGE_DEFAULT_YEARS;
 
 /** Подпись прямо у платежа: коротко и на виду */
 export const MORTGAGE_ESTIMATE_LABEL = 'Ориентировочный расчёт, не оферта';
-
-/** Льготная ставка семейной ипотеки действует не дольше 15 лет */
-const FAMILY_MAX_YEARS = 15;
 
 /**
  * Границы ползунка цены: от 1 млн до двух цен объекта (не меньше 30 млн), шаг 100 тыс.
@@ -107,25 +100,6 @@ const chipClass = (active: boolean) =>
       ? 'border-primary bg-primary text-primary-foreground'
       : 'border-border bg-card text-foreground hover:border-primary/50',
   );
-
-/** Виды программ: понятное название и кому подходит. Ставки — только из настроек/кода. */
-const KIND_META: Record<Exclude<MortgageProgramKind, 'other'>, { title: string; icon: typeof Baby; who: string }> = {
-  family: {
-    title: 'Семейная',
-    icon: Baby,
-    who: 'Господдержка для семей с ребёнком до 6 лет или с детьми-инвалидами. Ставка зависит от числа детей.',
-  },
-  it: {
-    title: 'IT-ипотека',
-    icon: Cpu,
-    who: 'Для сотрудников аккредитованных IT-компаний. Условия программы меняются — актуальную ставку подтвердит банк.',
-  },
-  standard: {
-    title: 'Стандартная',
-    icon: Landmark,
-    who: 'Обычная ипотека банка: без требований к семье и профессии, ставка рыночная.',
-  },
-};
 
 function Field({ label, htmlFor, aside, children }: { label: string; htmlFor: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -191,27 +165,23 @@ function TweenNumber({ value, format, className }: { value: number; format: (n: 
 }
 
 /**
- * Ипотечный калькулятор: стоимость, взнос, срок ползунками; вид программы карточкой с понятным
- * пояснением; итог крупно — платёж, переплата и ориентир по доходу. Программы и банки — из
+ * Ипотечный калькулятор: стоимость, взнос, срок ползунками; программа кнопкой; итог крупно — платёж, переплата и ориентир по доходу. Программы и банки — из
  * настроек сайта (`mortgage_programs_json`, `mortgage_banks_json`), иначе из кода. Ставки не
- * выдумываем: у IT-ипотеки без ставки в настройках ставка остаётся той, что введена вручную.
+ * выдумываем, льготные программы не считаем: их подтверждает банк для конкретного лота.
  */
 const MortgageCalculator = ({ price, compact = false, title = 'Ипотечный калькулятор', onLead, className }: Props) => {
   const uid = useId();
   const { data: settings } = useSiteSettings();
   const programs = useMemo(() => parseMortgagePrograms(settingOptional(settings, 'mortgage_programs_json')), [settings]);
   const banks = useMemo(() => parseMortgageBanks(settingOptional(settings, 'mortgage_banks_json')), [settings]);
-  const groups = useMemo(() => groupMortgagePrograms(programs), [programs]);
 
   const [priceRub, setPriceRub] = useState(() => (price && price > 0 ? Math.round(price) : DEFAULT_PRICE));
   const [downPct, setDownPct] = useState(DEFAULT_DOWN_PCT);
   const [years, setYears] = useState(DEFAULT_YEARS);
   /** Ставка строкой: пользователь может набирать «5,» — число разбираем отдельно */
-  const [rateText, setRateText] = useState(() => String(programs[0]?.rate ?? 6).replace('.', ','));
+  const [rateText, setRateText] = useState(() => String(programs[0]?.rate ?? 20).replace('.', ','));
   /** Какая программа или банк выбраны чипом; ручная правка ставки снимает выбор */
   const [picked, setPicked] = useState<string | null>(() => (programs[0] ? `p:${programs[0].name}` : null));
-  /** Выбранный вид программы (вкладка) */
-  const [kind, setKind] = useState<MortgageProgramKind>(() => (programs[0] ? kindOf(programs[0], groups) : 'family'));
 
   // Цена объекта пришла позже (данные догрузились) — подставляем её
   useEffect(() => {
@@ -224,9 +194,8 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
   useEffect(() => {
     if (rateTouched.current || !firstProgram) return;
     setPicked(`p:${firstProgram.name}`);
-    setKind(kindOf(firstProgram, groups));
     setRateText(String(firstProgram.rate).replace('.', ','));
-  }, [firstProgram, groups]);
+  }, [firstProgram]);
 
   const rate = useMemo(() => {
     const n = Number(rateText.replace(',', '.'));
@@ -238,18 +207,13 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
   const income = requiredMonthlyIncome(result.monthlyPayment);
   const priceRange = useMemo(() => priceSliderRange(price && price > 0 ? price : DEFAULT_PRICE), [price]);
   const shares = paymentShares(downRub, result.loanAmount, result.overpayment);
-  const usesDefaultPrograms = programs === DEFAULT_MORTGAGE_PROGRAMS;
 
   const pickedLabel = picked ? picked.slice(2) : null;
-  const familyTermNote =
-    kind === 'family' && years > FAMILY_MAX_YEARS
-      ? `Льготная ставка — не дольше ${FAMILY_MAX_YEARS} лет, дальше условия банка`
-      : null;
   const leadSummary = [
     `Калькулятор: цена ${formatRub(priceRub)}`,
     `взнос ${Math.round(downPct)} % (${formatRub(downRub)})`,
     `срок ${years} ${yearsWord(years)}`,
-    `ставка ${formatRate(rate)}${pickedLabel ? ` (${pickedLabel})` : kind === 'it' ? ' (IT-ипотека)' : ''}`,
+    `ставка ${formatRate(rate)}${pickedLabel ? ` (${pickedLabel})` : ''}`,
     result.loanAmount > 0 ? `платёж ${formatRub(result.monthlyPayment)}/мес` : 'без кредита',
   ].join(', ');
 
@@ -257,14 +221,6 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
     rateTouched.current = true;
     setPicked(key);
     setRateText(String(value).replace('.', ','));
-  };
-
-  const pickKind = (k: MortgageProgramKind) => {
-    setKind(k);
-    const first = groups[k][0];
-    // У вида нет программы с известной ставкой (обычно IT) — ставку не подменяем выдуманной
-    if (first) pickRate(`p:${first.name}`, first.rate);
-    else setPicked(null);
   };
 
   const ids = {
@@ -275,9 +231,6 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
     rate: `${uid}-rate`,
   };
 
-  const kinds = (['family', 'it', 'standard'] as const).filter((k) => k === 'it' || groups[k].length > 0);
-  const variants = groups[kind];
-  const kindMeta = kind === 'other' ? null : KIND_META[kind];
   const pickedNote = programs.find((p) => picked === `p:${p.name}`)?.note;
 
   const programPicker = (
@@ -285,82 +238,21 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
       <p className="mb-2 text-sm font-medium text-muted-foreground" id={`${uid}-programs`}>
         Программа
       </p>
-      {/* Вкладки видов программ: только нажатие (transform), без перехода цвета */}
-      <div
-        className={cn('grid gap-2', kinds.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
-        role="radiogroup"
-        aria-labelledby={`${uid}-programs`}
-      >
-        {kinds.map((k) => {
-          const meta = KIND_META[k];
-          const Icon = meta.icon;
-          const on = kind === k;
+      <div className="flex flex-wrap gap-2" role="group" aria-labelledby={`${uid}-programs`}>
+        {programs.map((p) => {
+          const active = picked === `p:${p.name}`;
           return (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => pickKind(k)}
-              className={cn(
-                'press flex min-h-[64px] flex-col items-start justify-between gap-1.5 rounded-xl border p-2.5 text-left sm:p-3',
-                on ? 'border-primary bg-primary/[0.07] ring-1 ring-primary' : 'border-border bg-background hover:border-primary/50',
-              )}
-            >
-              <Icon className={cn('h-[18px] w-[18px]', on ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
-              <span className="text-[13px] font-semibold leading-tight text-foreground sm:text-sm">{meta.title}</span>
+            <button key={p.name} type="button" aria-pressed={active} onClick={() => pickRate(`p:${p.name}`, p.rate)} className={chipClass(active)}>
+              {p.name}
+              <span className={cn('tabular-nums', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{formatRate(p.rate)}</span>
             </button>
           );
         })}
       </div>
-
-      {groups.other.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {groups.other.map((p) => {
-            const active = picked === `p:${p.name}`;
-            return (
-              <button
-                key={p.name}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setKind('other');
-                  pickRate(`p:${p.name}`, p.rate);
-                }}
-                className={chipClass(active)}
-              >
-                {p.name}
-                <span className={cn('tabular-nums', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{formatRate(p.rate)}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {kindMeta ? (
-        <div className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
-          <p>{typo(kindMeta.who)}</p>
-          {kind === 'family' && variants.length > 1 ? (
-            <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Сколько детей">
-              {variants.map((p: MortgageProgram) => {
-                const active = picked === `p:${p.name}`;
-                return (
-                  <button key={p.name} type="button" aria-pressed={active} onClick={() => pickRate(`p:${p.name}`, p.rate)} className={chipClass(active)}>
-                    {p.name.replace(/^Семейная,?\s*/i, '') || p.name}
-                    <span className={cn('tabular-nums', active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{formatRate(p.rate)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-          {kind === 'it' && variants.length === 0 ? (
-            <p className="mt-1.5 text-foreground">{typo('Ставку по IT-ипотеке уточним в банках. Введите ставку из предложения банка в поле «Ставка» — или оставьте заявку.')}</p>
-          ) : null}
-          {pickedNote ? <p className="mt-1.5">{typo(pickedNote)}</p> : null}
-          {/* Под кнопками программ, а не над ними: иначе при переключении они уезжают из-под пальца */}
-          {familyTermNote ? <p className="mt-1.5">{typo(familyTermNote)}</p> : null}
-        </div>
-      ) : null}
+      <div className="mt-3 rounded-xl bg-surface-soft p-3 text-[13px] leading-relaxed text-muted-foreground sm:text-sm">
+        {pickedNote ? <p className="mb-1.5">{typo(`${pickedNote.charAt(0).toUpperCase()}${pickedNote.slice(1)}.`)}</p> : null}
+        <p>{typo(`${MORTGAGE_CONDITIONS_TEXT}. Подойдёт ли льготная программа, менеджер уточнит в банке.`)}</p>
+      </div>
     </div>
   );
 
@@ -584,15 +476,6 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
         </>
       ) : null}
       <p className="mt-3 text-xs leading-relaxed text-background/60">{typo(MORTGAGE_DISCLAIMER)}</p>
-      {usesDefaultPrograms ? (
-        <p className="mt-1 text-xs leading-relaxed text-background/60">
-          {DEFAULT_MORTGAGE_RATES_SOURCE.label.replace(/, по данным РИА Новости$/, '')}, по данным{' '}
-          <a href={DEFAULT_MORTGAGE_RATES_SOURCE.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-background">
-            РИА Новости
-          </a>
-          .
-        </p>
-      ) : null}
     </div>
   );
 
@@ -620,9 +503,5 @@ const MortgageCalculator = ({ price, compact = false, title = 'Ипотечны�
     </section>
   );
 };
-
-function kindOf(p: MortgageProgram, groups: Record<MortgageProgramKind, MortgageProgram[]>): MortgageProgramKind {
-  return (Object.keys(groups) as MortgageProgramKind[]).find((k) => groups[k].includes(p)) ?? 'other';
-}
 
 export default MortgageCalculator;

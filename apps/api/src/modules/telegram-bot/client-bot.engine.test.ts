@@ -299,7 +299,7 @@ describe('клиентский бот: новостройки и ипотека'
     t.reset();
     await t.press('mr:6500000:20:20');
     const res = String(t.calls.find((c) => c.method === 'editMessageText')!.body.text);
-    expect(res).toContain('Семейная — 6 %: <b>37 254 ₽</b>/мес');
+    expect(res).not.toContain('Семейная');
     expect(res).toContain('Базовая — 20 %');
     expect(buttons(t.calls.find((c) => c.method === 'editMessageText')!.body)[0]).toEqual({
       text: '📝 Заявка на ипотеку',

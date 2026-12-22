@@ -3,11 +3,6 @@ import { completionQuarterPassed } from '@/redesign/lib/card-visual';
 import { formatCompactPrice, formatCompactPriceRange } from '@/redesign/lib/display-price';
 import { complexDataUpdatedAt, formatUpdatedAtRu } from '@/redesign/lib/complex-freshness';
 import { cityLocative } from '@/redesign/lib/city-case';
-import {
-  calcMortgage,
-  DEFAULT_MORTGAGE_PROGRAMS,
-  defaultMonthlyPayment,
-} from '@/redesign/components/mortgage/mortgage-math';
 import { yandexRouteUrl } from '@/redesign/components/ComplexLocationSection';
 
 const NBSP = ' ';
@@ -27,23 +22,6 @@ describe('completionQuarterPassed', () => {
   it('без квартала — не утверждаем', () => {
     expect(completionQuarterPassed('Строится', now)).toBe(false);
     expect(completionQuarterPassed('', now)).toBe(false);
-  });
-});
-
-describe('defaultMonthlyPayment', () => {
-  it('та же формула и параметры, что у калькулятора по умолчанию', () => {
-    const price = 7_980_000;
-    const expected = calcMortgage({ price, downPayment: price * 0.2, years: 20, ratePct: DEFAULT_MORTGAGE_PROGRAMS[0].rate }).monthlyPayment;
-    expect(defaultMonthlyPayment(price, DEFAULT_MORTGAGE_PROGRAMS)).toBeCloseTo(expected, 6);
-  });
-  it('ставка — первая программа из настроек', () => {
-    const a = defaultMonthlyPayment(5_000_000, [{ name: 'X', rate: 10 }]);
-    const b = defaultMonthlyPayment(5_000_000, [{ name: 'Y', rate: 6 }]);
-    expect(a!).toBeGreaterThan(b!);
-  });
-  it('нет цены — нет строки', () => {
-    expect(defaultMonthlyPayment(0, DEFAULT_MORTGAGE_PROGRAMS)).toBeNull();
-    expect(defaultMonthlyPayment(null, DEFAULT_MORTGAGE_PROGRAMS)).toBeNull();
   });
 });
 

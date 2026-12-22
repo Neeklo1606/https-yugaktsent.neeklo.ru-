@@ -5,8 +5,6 @@ import type { ResidentialComplex } from '@/redesign/data/types';
 import { parseApiBlockId, useFavorites } from '@/shared/hooks/useFavorites';
 import StableMediaFrame from '@/redesign/components/StableMediaFrame';
 import { completionQuarterPassed, complexMinPrice, complexPopularCompletionLine, complexTotalUnits } from '@/redesign/lib/card-visual';
-import { useMortgagePrograms } from '@/redesign/hooks/useMortgagePrograms';
-import { defaultMonthlyPayment, formatRub } from '@/redesign/components/mortgage/mortgage-math';
 import { prefetchHandlers } from '@/shared/lib/route-prefetch';
 import { formatPriceFrom } from '@/redesign/lib/display-price';
 import ComplexOfferCard, { flatsInSale, priceRows } from '@/redesign/components/ComplexOfferCard';
@@ -65,8 +63,6 @@ const ComplexCardRow = ({ complex, variant = 'grid', coverAspect = '4/3', priori
   const overdue = complex.status === 'building' && completionQuarterPassed(completion);
   const badge = overdue && statusBadge(complex) === 'Строится' ? null : statusBadge(complex);
   const completionText = overdue ? `Срок сдачи по данным застройщика: ${completion}` : completion;
-  const programs = useMortgagePrograms();
-  const monthly = minPrice != null ? defaultMonthlyPayment(minPrice, programs) : null;
   const isList = variant === 'list';
   const rows = isList ? priceRows(complex).slice(0, 3) : [];
 
@@ -138,7 +134,6 @@ const ComplexCardRow = ({ complex, variant = 'grid', coverAspect = '4/3', priori
       <div className="mt-auto flex items-end justify-between gap-3 pt-3">
         <div className="min-w-0">
           {minPrice != null ? <p className="text-price text-[17px] text-foreground">{formatPriceFrom(minPrice)}</p> : null}
-          {monthly != null ? <p className="text-[12px] tabular-nums text-muted-foreground">Ипотека от {formatRub(monthly)}/мес</p> : null}
           {units != null && units > 0 ? <p className="text-[13px] text-muted-foreground">{flatsLabel(units, complex.housingType)} в продаже</p> : null}
         </div>
         {!isList ? (
