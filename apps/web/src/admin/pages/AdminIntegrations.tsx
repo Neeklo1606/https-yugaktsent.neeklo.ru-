@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { apiGet, apiPost, apiPut } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { MaxChats } from '@/admin/components/MaxChats';
 import { copyToClipboard, type CrosspostStatus } from '@/admin/lib/news-crosspost';
 
 type SettingRow = { key: string; value: string };
@@ -294,7 +295,7 @@ export default function AdminIntegrations() {
 
   if (settings.isLoading) {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="h-56 animate-pulse rounded-2xl bg-muted/50" />
         ))}
@@ -312,7 +313,7 @@ export default function AdminIntegrations() {
         </p>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <IntegrationCard
           icon={<BellRing className="h-5 w-5" />}
           title="Заявки в Telegram"
@@ -363,8 +364,8 @@ export default function AdminIntegrations() {
         <IntegrationCard
           icon={<MessageCircle className="h-5 w-5" />}
           title="Заявки в MAX"
-          description="Бот в мессенджере MAX присылает уведомление о каждой заявке в рабочий чат. Выключено, пока не заданы токен и chat_id."
-          badge={<StatusBadge ok={Boolean(st?.max?.enabled)} okText={`${st?.max?.chats ?? 0} чат.`} offText={st?.max?.tokenSet ? 'Нет chat_id' : 'Не настроено'} />}
+          description="Бот в мессенджере MAX присылает уведомление о каждой заявке в личный чат или группу. Выключено, пока не задан токен и не подключён хотя бы один чат."
+          badge={<StatusBadge ok={Boolean(st?.max?.enabled)} okText={`${st?.max?.chats ?? 0} чат.`} offText={st?.max?.tokenSet ? 'Нет получателей' : 'Не настроено'} />}
           fields={[
             {
               key: 'max_bot_token',
@@ -374,11 +375,11 @@ export default function AdminIntegrations() {
             },
             {
               key: 'max_notify_chat_id',
-              label: 'chat_id чатов',
+              label: 'Номера чатов (заполняются сами)',
               placeholder: '-71234567890, 81234567',
               pattern: /^\s*-?\d+(\s*[,; ]\s*-?\d+)*\s*$/,
               patternError: 'Только числа через запятую',
-              hint: 'Добавьте бота в рабочий чат; chat_id приходит в событии bot_added (GET /updates). Несколько — через запятую.',
+              hint: 'Подключайте чаты кнопкой ниже. Вручную номер нужен, только если чата нет в списке.',
             },
             {
               key: 'max_notify_include_pd',
@@ -390,7 +391,16 @@ export default function AdminIntegrations() {
           values={values}
           onChange={set}
           footer={<TestButton path="/admin/integrations/max/test" label="Отправить тестовое сообщение" />}
-        />
+        >
+          <MaxChats
+            tokenSet={Boolean(st?.max?.tokenSet)}
+            locked={dirty.length > 0}
+            onPickChannel={(chatId) => {
+              set('news_crosspost_max_chat_id', chatId);
+              set('news_crosspost_max_enabled', '1');
+            }}
+          />
+        </IntegrationCard>
 
         <IntegrationCard
           icon={<Megaphone className="h-5 w-5" />}

@@ -11,6 +11,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateFeedLinkDto } from './dto/create-feed-link.dto';
 import { UpdateFeedLinkDto } from './dto/update-feed-link.dto';
 import { MarkFeedSyncedDto } from './dto/mark-feed-synced.dto';
+import { rememberFeedBlockIds } from './feed-blocks';
 
 const FEED_LINK_INCLUDE = {
   region: { select: { id: true, code: true, name: true } },
@@ -101,6 +102,7 @@ export class FeedLinksService {
     if (dto.isEnabled !== undefined) data.isEnabled = dto.isEnabled;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     if (dto.mediaMode !== undefined) data.mediaMode = dto.mediaMode;
+    if (dto.regionId !== undefined || dto.name !== undefined || dto.blockName !== undefined) await rememberFeedBlockIds(this.prisma);
 
     try {
       return await this.prisma.feedLink.update({
@@ -118,6 +120,8 @@ export class FeedLinksService {
 
   async deleteAdmin(id: number) {
     await this.findOne(id);
+    // Квартиры остаются на сайте: запоминаем, что они застройщика, иначе ушли бы в выгрузку как свои
+    await rememberFeedBlockIds(this.prisma);
     await this.prisma.feedLink.delete({ where: { id } });
   }
 

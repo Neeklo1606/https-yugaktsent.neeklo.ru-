@@ -262,6 +262,9 @@ export const DEFAULT_SEO_LANDING_SETTINGS: Array<{
 
 /** Группа настроек интеграций: не отдаётся в публичном API, редактирование секретов — только admin. */
 export const INTEGRATIONS_SITE_SETTINGS_GROUP = 'integrations';
+/** Служебные строки: их ведёт сервер, в «Настройках» не показываются и оттуда не меняются. */
+export const MAX_KNOWN_CHATS_SETTING = 'max_known_chats';
+export const FEED_BLOCK_IDS_SETTING = 'feed_block_ids';
 
 /** Telegram и др.: только БД + админ-панель (без переменных окружения). */
 export const DEFAULT_INTEGRATION_SITE_SETTINGS: Array<{

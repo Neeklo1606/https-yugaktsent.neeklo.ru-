@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { TelegramNotifyService } from './telegram-notify.service';
 import { LeadWebhookService } from './lead-webhook.service';
 import { LeadNotifierService } from './lead-notifier.service';
+import { MaxChatsService } from './max-chats.service';
 import { amocrmEnabled, bitrix24Enabled, isOn, maxEnabled, parseMaxChatIds, topnlabEnabled } from '../content/lead-processors';
 import { humanDeliveryError } from './crm-providers';
 import { nextAutoRetryAt } from './lead-retry';
@@ -24,6 +25,7 @@ export class IntegrationsAdminController {
     private readonly telegram: TelegramNotifyService,
     private readonly webhook: LeadWebhookService,
     private readonly notifier: LeadNotifierService,
+    private readonly maxChats: MaxChatsService,
   ) {}
 
   @Get('status')
@@ -95,6 +97,27 @@ export class IntegrationsAdminController {
   @ApiOperation({ summary: 'MAX: тестовое сообщение в чаты уведомлений' })
   testMax() {
     return this.notifier.testMax();
+  }
+
+  @Get('max/chats')
+  @Roles('admin')
+  @ApiOperation({ summary: 'MAX: чаты, где есть бот, и какие из них получают заявки' })
+  listMaxChats() {
+    return this.maxChats.list();
+  }
+
+  @Post('max/chats/:chatId/connect')
+  @Roles('admin')
+  @ApiOperation({ summary: 'MAX: присылать заявки в этот чат' })
+  connectMaxChat(@Param('chatId') chatId: string) {
+    return this.maxChats.connect(chatId);
+  }
+
+  @Post('max/chats/:chatId/disconnect')
+  @Roles('admin')
+  @ApiOperation({ summary: 'MAX: больше не присылать заявки в этот чат' })
+  disconnectMaxChat(@Param('chatId') chatId: string) {
+    return this.maxChats.disconnect(chatId);
   }
 
   @Post('topnlab/test')

@@ -21,7 +21,9 @@ import {
   DEFAULT_SEO_SITE_SETTINGS,
   DEFAULT_SEO_LANDING_SETTINGS,
   DEFAULT_MORTGAGE_SITE_SETTINGS,
+  FEED_BLOCK_IDS_SETTING,
   INTEGRATIONS_SITE_SETTINGS_GROUP,
+  MAX_KNOWN_CHATS_SETTING,
 } from './content-defaults';
 import {
   LEAD_CHANNEL_SETTING_KEYS,
@@ -50,7 +52,9 @@ const EXPERTS_SETTING_KEY = 'experts_json';
 const EXPERTS_SETTING_GROUP = 'experts';
 /** Express по умолчанию режет тело на 100 КБ; держим запас и не даём раздуть строку в БД. */
 const EXPERTS_JSON_MAX_CHARS = 200_000;
-const hiddenSettingsKeys = new Set(['telegram_notify_chat_id', 'tg_news_mtproto_session', EXPERTS_SETTING_KEY]);
+/** Служебное состояние: пишет только сервер. */
+const serverOnlySettingsKeys = new Set([MAX_KNOWN_CHATS_SETTING, FEED_BLOCK_IDS_SETTING]);
+const hiddenSettingsKeys = new Set(['telegram_notify_chat_id', 'tg_news_mtproto_session', EXPERTS_SETTING_KEY, ...serverOnlySettingsKeys]);
 
 
 @Injectable()
@@ -393,6 +397,7 @@ export class ContentService implements OnModuleInit {
     const filtered = data.filter(({ key }) => {
       // JSON экспертов — только через валидируемый PUT /admin/content/experts
       if (key === EXPERTS_SETTING_KEY) return false;
+      if (serverOnlySettingsKeys.has(key)) return false;
       // Флаги обработчиков вычисляются, а не хранятся
       if (key.startsWith('lead_processor_')) return false;
       if (!integrationKeys.has(key)) return true;
