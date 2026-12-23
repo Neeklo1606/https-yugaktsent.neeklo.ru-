@@ -304,7 +304,7 @@ export default function AdminIntegrations() {
   }
 
   return (
-    <div className="space-y-5 pb-24">
+    <div className="max-w-7xl space-y-5 p-4 pb-24 sm:p-6 sm:pb-24">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Ключи и подключения</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
