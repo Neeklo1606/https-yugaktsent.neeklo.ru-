@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { backupProblem, loadWithBackup, matchBackupOffers } from "./feedSource.js";
+import { fetchProfitbaseFeed } from "./profitbaseFeed.js";
+import { fillMissingAreas, isTrendAgentUrl } from "./trendagentFeed.js";
 import { LiveGridClient, OFFER_TO_LISTING } from "./livegridClient.js";
 
 async function loadState(filePath) {
@@ -454,6 +456,14 @@ async function applyBackup(offers, lg, bucket, listings) {
   return result;
 }
 
+/** Снять с витрины квартиры, которые завёл именно этот фид */
+async function hideTracked(lg, bucket, blockId) {
+  const ids = new Set(Object.values(bucket).map((e) => e?.listingId));
+  for (const l of await lg.loadBlockListings(blockId)) {
+    if (ids.has(l.id) && (l.status === "ACTIVE" || l.status === "RESERVED")) await lg.hideListing(l.id);
+  }
+}
+
 export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {}) {
   const feedUrl = feedConfig.feed_url;
   if (!feedUrl) return { skipped: true, reason: "no feed_url" };
@@ -473,9 +483,11 @@ export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {
   const bucket = state.feeds[feedKey] || (state.feeds[feedKey] = {});
   const lastGood = (state.lastGood ??= {});
   let backupListings = null;
+  // TrendAgent в резервной ссылке — только источник площади: брони в нём не видно, а цены бывают недельной давности
+  const areaDonor = isTrendAgentUrl(feedConfig.backup_feed_url) ? feedConfig.backup_feed_url : null;
   // Основной фид, при сбое — резервный. Если негодны оба, здесь исключение: на сайте остаются прошлые данные
   const { offers, source, partial, note } = await loadWithBackup(
-    { url: feedUrl, backupUrl: feedConfig.backup_feed_url, lastGoodTotal: lastGood[feedKey]?.total ?? feedConfig.last_good_total ?? 0 },
+    { url: feedUrl, backupUrl: areaDonor ? null : feedConfig.backup_feed_url, lastGoodTotal: lastGood[feedKey]?.total ?? feedConfig.last_good_total ?? 0 },
     {
       ...sourceOptions,
       acceptBackup: async (backupOffers) => {
@@ -485,7 +497,25 @@ export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {
         return backupProblem(backupOffers, bucket, backupListings, MAX_HIDE_SHARE);
       },
     },
-  );
+  ).catch(async (err) => {
+    // Выпуск TrendAgent целый, а квартир этого ЖК в нём нет: распродан или снят с рекламы — убираем с витрины
+    if (err.feedStatus === "empty" && isTrendAgentUrl(feedUrl)) await hideTracked(lg, bucket, (await lg.ensureBlock(blockName)).id);
+    throw err;
+  });
+  // TrendAgent выходит раз в неделю: пока выпуск тот же, тысячи квартир заново не пишем
+  const exportedAt = source === "primary" ? offers[0]?.exportedAt : undefined;
+  if (exportedAt && !feedConfig.force && lastGood[feedKey]?.exportedAt === exportedAt) {
+    if (feedConfig.id) await lg.markFeedSynced(feedConfig.id, { status: "ok", source, total: offers.length, created: 0, updated: 0, errors: 0 });
+    return { feed: feedKey, block: blockName, source, total: offers.length, created: 0, updated: 0, hidden: 0, unchanged: true };
+  }
+  if (source === "primary" && areaDonor && offers.some((o) => !o.area)) {
+    try {
+      const donors = await (sourceOptions.load ?? fetchProfitbaseFeed)(areaDonor);
+      console.log(`[profitbase-sync] ${feedKey}: площадь из TrendAgent у ${fillMissingAreas(offers, donors)} из ${offers.length} квартир`);
+    } catch (err) {
+      console.warn(`[profitbase-sync] ${feedKey}: площадь из TrendAgent не получена: ${err.message}`);
+    }
+  }
   if (note) console.warn(`[profitbase-sync] ${feedKey}: ${note}${source === "backup" ? " — берём резервный фид" : ""}`);
   const block = await lg.ensureBlock(blockName);
 
@@ -735,7 +765,10 @@ export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {
   }
 
   // С этим объёмом сравним следующий прогон
-  if (!partial && result.total > 0) lastGood[feedKey] = { total: result.total, at: new Date().toISOString() };
+  if (!partial && result.total > 0) {
+    // Выпуск с ошибками пройдём ещё раз в следующий прогон
+    lastGood[feedKey] = { total: result.total, at: new Date().toISOString(), ...(exportedAt && !result.errors.length && result.hidden === stale.length && result.created + result.updated > 0 ? { exportedAt } : {}) };
+  }
 
   if (feedConfig.id) {
     try {
@@ -813,7 +846,7 @@ export function feedFromLink(row) {
  * Если когда-то состояние писалось по id — продолжаем по id.
  */
 export function stateKeyFor(feed, state, idx = 0) {
-  if (feed.id != null && state?.feeds?.[String(feed.id)]) return String(feed.id);
+  if (feed.id != null && (state?.feeds?.[String(feed.id)] || isTrendAgentUrl(feed.feed_url))) return String(feed.id);
   return feed.name || (feed.id != null ? String(feed.id) : `feed-${idx}`);
 }
 
@@ -870,10 +903,25 @@ function requireEnv(name) {
  * дубли на 889 лотов. Состояние в файле не спасает: его перезаписывает
  * тот, кто финишировал последним.
  */
+let running = false;
 async function withLock(stateFile, fn) {
+  if (running) {
+    console.log("[profitbase-sync] прогон уже идёт — пропускаем");
+    return;
+  }
+  running = true;
+  try {
+    return await withFileLock(stateFile, fn);
+  } finally {
+    running = false;
+  }
+}
+
+async function withFileLock(stateFile, fn) {
   const { open, unlink, readFile } = await import("node:fs/promises");
   const lockPath = `${stateFile}.lock`;
-  const STALE_MS = 30 * 60 * 1000;
+  // Живой процесс не прерываем: первая загрузка многих ЖК идёт дольше получаса. Предел — на случай чужого PID
+  const STALE_MS = 6 * 60 * 60 * 1000;
 
   let handle;
   try {
@@ -881,14 +929,14 @@ async function withLock(stateFile, fn) {
   } catch (err) {
     if (err.code !== "EEXIST") throw err;
     // Замок мог остаться от упавшего прогона: считаем его протухшим,
-    // если процесса уже нет или он держится дольше получаса.
+    // если процесса уже нет или он держится дольше шести часов.
     let stale = true;
     try {
       const raw = await readFile(lockPath, "utf8");
       const { pid, startedAt } = JSON.parse(raw);
       const tooOld = Date.now() - Number(startedAt || 0) > STALE_MS;
       let alive = false;
-      if (pid) {
+      if (pid && Number(pid) !== process.pid) {
         try {
           process.kill(Number(pid), 0);
           alive = true;
@@ -940,7 +988,8 @@ async function runSyncUnlocked({ persist, only } = {}) {
   await lg.loadFinishings();
 
   const allFeeds = await resolveFeeds(lg);
-  const feeds = only?.length ? allFeeds.filter((f) => only.includes(f.id)) : allFeeds;
+  // only — новый, изменённый или запущенный кнопкой фид: пишем заново, даже если выпуск тот же
+  const feeds = only?.length ? allFeeds.filter((f) => only.includes(f.id)).map((f) => ({ ...f, force: true })) : allFeeds;
   if (!Array.isArray(feeds) || feeds.length === 0) {
     console.log("[profitbase-sync] no feeds configured — nothing to sync");
     return;

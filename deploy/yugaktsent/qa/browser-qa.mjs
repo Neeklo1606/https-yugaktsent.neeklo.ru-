@@ -7,6 +7,7 @@
  *   QA_BROWSERS=webkit … — только WebKit; QA_WIDTHS=390,1440 … — свои ширины; QA_ONLY=/complex/ … — часть адресов
  *   QA_PLAYWRIGHT_CORE=/путь/к/playwright-core … — своя сборка Playwright (по умолчанию ищется та,
  *     для которой скачаны браузеры: проект, затем ~/.npm/_npx/*)
+ *   QA_PROXY=socks5://127.0.0.1:1088 … — открывать страницы через прокси
  *   QA_ADMIN_BASE=http://localhost:5173 node …/browser-qa.mjs — плюс админка через dev-сервер
  *     в staging-режиме (демо-вход, на прод ничего не пишется)
  *   QA_BASE=QA_ADMIN_BASE=http://localhost:5173 + QA_ADMIN_EMAIL/QA_ADMIN_PASSWORD — всё через
@@ -282,6 +283,8 @@ mkdirSync(OUT_DIR, { recursive: true });
 async function launch(engine) {
   // QA_CHROME=chrome — установленный Google Chrome вместо Chromium из Playwright
   const opts = engine === "chromium" && process.env.QA_CHROME ? { channel: process.env.QA_CHROME } : {};
+  // QA_PROXY=socks5://127.0.0.1:1088 — через ssh-туннель, когда прямая сеть до сервера рвётся
+  if (process.env.QA_PROXY) opts.proxy = { server: process.env.QA_PROXY };
   return playwright[engine].launch(opts);
 }
 

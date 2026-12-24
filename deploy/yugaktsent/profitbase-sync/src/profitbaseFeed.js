@@ -6,6 +6,7 @@ import { safeFetch } from "./safeFetch.js";
 import { parseDomclickXml, isDomclickXml } from "./domclickFeed.js";
 import { parseCianXml, isCianXml } from "./cianFeed.js";
 import { parseDomixXml, isDomixXml } from "./domixFeed.js";
+import { fetchTrendAgentFeed, isTrendAgentUrl } from "./trendagentFeed.js";
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
 
@@ -175,6 +176,7 @@ export function isCompleteXml(xml) {
 }
 
 export async function fetchProfitbaseFeed(feedUrl) {
+  if (isTrendAgentUrl(feedUrl)) return fetchTrendAgentFeed(feedUrl);
   const res = await safeFetch(feedUrl, { signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
   // Адрес фида содержит токен доступа — в лог уходит только хост
   if (!res.ok) throw new Error(`Failed to download feed from ${new URL(feedUrl).host}: HTTP ${res.status}`);
