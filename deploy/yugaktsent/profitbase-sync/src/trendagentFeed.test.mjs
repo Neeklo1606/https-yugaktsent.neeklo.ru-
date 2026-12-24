@@ -114,16 +114,20 @@ test("ЖК исчез из целого выпуска — его квартир
 
 test("TrendAgent в резервной ссылке: площадь дополняет, цену и статус при сбое не подменяет", async () => {
   const created = [];
+  const covers = [];
   const lg = {
     blocksByName: new Map(), ensureBlock: async () => ({ id: 1 }), ensureBuilding: async () => null, loadBlockListings: async () => [],
     buildApartmentPayload: (o) => (o.area ? { price: o.price, status: o.status, apartment: { areaTotal: o.area } } : null),
     createListing: async (p) => { created.push(p); return { id: created.length }; },
+    blockCoverUrl: async () => null, uploadRemoteImage: async (u) => { covers.push(u); return "/uploads/c.png"; }, setBlockCover: async () => {},
   };
-  const own = [{ externalId: "1", buildingName: "Толстого 26", number: "209", floor: 2, price: 10, status: "reserved", area: null, images: [] }];
-  const donor = [{ externalId: "ta-1", buildingName: "Корпус 26", number: "209", floor: 2, price: 9, status: "available", area: 102.3, images: [] }];
+  const own = [{ externalId: "1", buildingName: "Толстого 26", number: "209", floor: 2, price: 10, status: "reserved", area: null, images: [{ url: "https://dev/p.png", type: "plan" }] }];
+  const donor = [{ externalId: "ta-1", buildingName: "Корпус 26", number: "209", floor: 2, price: 9, status: "available", area: 102.3, buildingImage: "https://cdn/r.png", images: [{ url: "https://cdn/r.png", type: null }] }];
   const cfg = { regionId: 9, name: "Граф", feed_url: "https://dev/x.xml", backup_feed_url: URL_, media: "remote" };
   await syncFeed(cfg, lg, { feeds: {} }, "Граф", { load: async (u) => (u === URL_ ? donor : own) });
   assert.deepEqual(created.map((p) => [p.price, p.status, p.apartment.areaTotal]), [[10, "reserved", 102.3]]);
+  assert.equal(created[0].apartment.planUrl, "https://dev/p.png");
+  assert.deepEqual(covers, ["https://cdn/r.png"]);
   await assert.rejects(syncFeed(cfg, lg, { feeds: {} }, "Граф", { load: async (u) => { if (u === URL_) return donor; throw new Error("HTTP 500"); }, sleep: async () => {} }));
   assert.equal(created.length, 1);
 });

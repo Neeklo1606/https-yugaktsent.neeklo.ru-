@@ -512,6 +512,13 @@ export async function syncFeed(feedConfig, lg, state, feedKey, sourceOptions = {
     try {
       const donors = await (sourceOptions.load ?? fetchProfitbaseFeed)(areaDonor);
       console.log(`[profitbase-sync] ${feedKey}: площадь из TrendAgent у ${fillMissingAreas(offers, donors)} из ${offers.length} квартир`);
+      // Фото дома застройщик тоже может не отдавать — тогда обложка и галерея из TrendAgent
+      const donor = donors.find((o) => o.buildingImage);
+      const holder = offers.find((o) => o.images?.some((i) => i.type === "plan"));
+      if (donor && holder && !coverCandidates(offers).length) {
+        holder.buildingImage = donor.buildingImage;
+        holder.images = [...holder.images, ...donor.images.filter((i) => !i.type)];
+      }
     } catch (err) {
       console.warn(`[profitbase-sync] ${feedKey}: площадь из TrendAgent не получена: ${err.message}`);
     }
