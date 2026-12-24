@@ -241,6 +241,7 @@ export class FeedLinksService {
     if (source === 'backup' && !link.backupFeedUrl) throw new BadRequestException('Резервная ссылка не задана');
     const url = source === 'backup' ? (link.backupFeedUrl as string) : link.feedUrl;
     const started = Date.now();
+    if (FeedLinksService.isTrendAgent(url)) return this.probeTrendAgent(url, started);
     let res: Response;
     try {
       res = await this.fetchPublic(url);
@@ -276,6 +277,30 @@ export class FeedLinksService {
       bytes: buf.length,
       ...(count > 0 ? {} : { error: 'В файле нет лотов или формат не распознан' }),
     };
+  }
+
+  static isTrendAgent(url: string): boolean {
+    return new URL(url).hostname === 'dataout.trendagent.ru';
+  }
+
+  /**
+   * TrendAgent: файл квартир общий на весь край (~170 МБ), целиком его в память API не берём.
+   * Проверяем, что доступ открыт и нужный ЖК есть в выгрузке.
+   */
+  private async probeTrendAgent(url: string, started: number) {
+    const fail = (httpStatus: number, error: string) => ({ ok: false, httpStatus, offerCount: 0, durationMs: Date.now() - started, error });
+    const blockId = new URLSearchParams(new URL(url).hash.slice(1)).get('block');
+    if (!blockId) return fail(0, 'В ссылке TrendAgent не указан ЖК (#block=…)');
+    try {
+      const res = await this.fetchPublic(new URL('blocks.json', url).toString());
+      if (!res.ok) return fail(res.status, res.status === 403 ? 'TrendAgent закрыл доступ с нашего сервера' : `HTTP ${res.status}`);
+      const blocks = (await res.json()) as Array<{ _id: string }>;
+      if (!blocks.some((b) => b._id === blockId)) return fail(res.status, 'Этого ЖК больше нет в выгрузке TrendAgent');
+      const link = await this.prisma.feedLink.findFirst({ where: { feedUrl: url }, select: { lastSyncTotal: true } });
+      return { ok: true, httpStatus: res.status, offerCount: link?.lastSyncTotal ?? 0, format: 'trendagent', durationMs: Date.now() - started };
+    } catch (err) {
+      return fail(0, `Источник не отвечает: ${err instanceof Error ? err.message : 'ошибка сети'}`);
+    }
   }
 
   /** Число лотов в выгрузке: Profitbase/JCAT — <offer>, ЦИАН — <object>, ДомКлик — <flat> */

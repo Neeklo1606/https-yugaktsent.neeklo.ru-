@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles } from '../../auth/decorators';
 import { AuditService } from '../audit/audit.service';
+import { feedAuditEntry } from './feed-audit.util';
 import { ListingsService } from './listings.service';
 import { ListingsGovernanceService } from './listings-governance.service';
 import { InventoryHealthService } from './inventory-health.service';
@@ -169,7 +170,12 @@ export class ListingsAdminController {
     // Запрос службы синхронизации фидов: закреплённые вручную поля она не перезаписывает
     const fromFeed = feedSync === '1' && (role === 'admin' || role === 'editor');
     const updated = await this.service.updateManualApartment(id, dto, userId, role, { fromFeed });
-    await this.audit.log(userId, 'listing', id, 'UPDATE', oldData, updated);
+    if (fromFeed) {
+      const entry = feedAuditEntry(oldData, updated);
+      if (entry) await this.audit.log(userId, 'listing', id, 'UPDATE', entry.oldData, entry.newData);
+    } else {
+      await this.audit.log(userId, 'listing', id, 'UPDATE', oldData, updated);
+    }
     return updated;
   }
 
