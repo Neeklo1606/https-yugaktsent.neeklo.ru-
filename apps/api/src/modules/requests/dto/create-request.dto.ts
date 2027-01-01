@@ -9,8 +9,32 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+
+/**
+ * Номер, которого в РФ не бывает: код не на 3, 4, 8, 9 или одна и та же цифра 9 раз из 10
+ * («+7 999 999-99-99»). Красивые номера вроде 918 111-11-11 проходят.
+ */
+export function isImpossibleRuPhone(phone: string): boolean {
+  const national = phone.replace(/\D/g, '').slice(1);
+  if (national.length !== 10) return false; // длину проверяет Matches
+  if (!/^[3489]/.test(national)) return true;
+  return [...new Set(national)].some((d) => national.split(d).length - 1 >= 9);
+}
+
+@ValidatorConstraint({ name: 'ruPhoneExists' })
+class RuPhoneExists implements ValidatorConstraintInterface {
+  validate(value: unknown) {
+    return typeof value !== 'string' || !isImpossibleRuPhone(value);
+  }
+  defaultMessage() {
+    return 'Проверьте номер телефона — такого номера не существует';
+  }
+}
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -24,6 +48,7 @@ export class CreateRequestDto {
   @IsString()
   @MaxLength(32)
   @Matches(/^(\+7|7|8)[\s\-()]*(\d[\s\-()]*){10}$/, { message: 'Укажите российский номер телефона' })
+  @Validate(RuPhoneExists)
   phone!: string;
 
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsEmail() @MaxLength(200) email?: string;

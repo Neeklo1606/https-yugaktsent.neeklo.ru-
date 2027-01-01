@@ -29,6 +29,7 @@ import {
   DEFAULT_IMAGE_TIMEOUT_MS,
   DEFAULT_NEWS_SYSTEM_PROMPT,
 } from './ai-settings.constants';
+import { makeAiFetch } from '../requests/telegram-proxy';
 
 /** Модели, которые сняты с поддержки у провайдеров: при старте меняем на актуальную по умолчанию. */
 export const RETIRED_AI_MODELS = new Set([
@@ -494,7 +495,7 @@ export class AiSettingsService implements OnModuleInit {
   async listEngineModels(engine: string): Promise<Array<{ id: string; name: string; priceIn: number | null; priceOut: number | null }>> {
     if (engine === 'OPENROUTER') {
       try {
-        return await fetchOpenRouterModels();
+        return await fetchOpenRouterModels(makeAiFetch());
       } catch (e) {
         throw new ServiceUnavailableException(e instanceof Error ? e.message : 'OpenRouter недоступен');
       }

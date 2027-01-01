@@ -19,6 +19,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# До любых изменений: .env не должен молча вернуть старый домен (сборка фронта и nginx берут его отсюда)
+node deploy/yugaktsent/scripts/write-systemd-env.mjs --check
+
 mkdir -p "$LOG_DIR" /srv/yugaktsent-lg/uploads
 
 # shellcheck disable=SC1090

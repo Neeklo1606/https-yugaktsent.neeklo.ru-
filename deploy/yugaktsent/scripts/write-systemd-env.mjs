@@ -6,12 +6,17 @@
  * Источник правды остаётся один — дублировать настройки в юнитах нельзя,
  * они разъедутся при первой же правке .env.
  *
- * Usage: node deploy/yugaktsent/scripts/write-systemd-env.mjs [--out-dir /etc/yugaktsent]
+ * Usage: node deploy/yugaktsent/scripts/write-systemd-env.mjs [--out-dir /etc/yugaktsent] [--check]
+ *
+ * Переменные, которые есть у службы, но не появляются из .env, сохраняются (см. systemd-env-guard.mjs).
+ * Если .env меняет домен — выход с ошибкой; осознанная смена домена: ALLOW_DOMAIN_CHANGE=1.
+ * --check только проверяет и ничего не пишет.
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mergeServiceEnv, parseEnvFile } from './systemd-env-guard.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,18 +56,36 @@ const FILES = {
   'yugaktsent-profitbase-sync': 'profitbase-sync.env',
 };
 
-mkdirSync(outDir, { recursive: true });
+const checkOnly = argv.includes('--check');
 
-let written = 0;
+// Сначала всё считаем и проверяем: при смене домена не должен записаться ни один файл
+const planned = [];
 for (const app of ecosystem.apps) {
   const fileName = FILES[app.name];
   if (!fileName) continue;
-
-  const lines = Object.entries(app.env ?? {})
-    .filter(([, v]) => v !== undefined)
-    .map(([k, v]) => serialize(k, v));
-
   const target = join(outDir, fileName);
+  const current = existsSync(target) ? parseEnvFile(readFileSync(target, 'utf8')) : {};
+  planned.push({ target, ...mergeServiceEnv(current, app.env ?? {}) });
+}
+
+for (const { target, kept } of planned) {
+  if (kept.length) console.warn(`${target}: нет в .env, оставлены как есть: ${kept.join(', ')} — перенесите их в .env`);
+}
+const domainChanges = planned.flatMap((p) => p.domainChanges.map((c) => `${p.target}: ${c}`));
+if (domainChanges.length && process.env.ALLOW_DOMAIN_CHANGE !== '1') {
+  console.error(
+    `ОСТАНОВЛЕНО: выкладка сменила бы домен сайта.\n${domainChanges.join('\n')}\nПоправьте .env проекта (или, если смена домена нужна, запустите с ALLOW_DOMAIN_CHANGE=1).`,
+  );
+  process.exit(1);
+}
+if (checkOnly) process.exit(0);
+
+mkdirSync(outDir, { recursive: true });
+
+let written = 0;
+for (const { target, env } of planned) {
+  const lines = Object.entries(env).map(([k, v]) => serialize(k, v));
+
   writeFileSync(
     target,
     `# Сгенерировано write-systemd-env.mjs из .env проекта. Руками не править.\n${lines.join('\n')}\n`,

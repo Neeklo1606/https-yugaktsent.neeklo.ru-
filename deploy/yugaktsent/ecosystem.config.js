@@ -29,6 +29,8 @@ const fileEnv = parseDotEnv(path.join(deployRoot, '.env'));
 const pick = (key, fallback = '') =>
   fileEnv[key] || process.env[key] || fallback;
 
+const optional = (...keys) => Object.fromEntries(keys.filter((k) => pick(k)).map((k) => [k, pick(k)]));
+
 // Основной домен с 2026-12-10; на сервере задаётся PUBLIC_SITE_URL в .env
 const publicSiteUrl = pick('PUBLIC_SITE_URL', 'https://www.ugakcent.ru').replace(/\/+$/, '');
 const apiPort = pick('API_PORT', '3025');
@@ -97,6 +99,8 @@ module.exports = {
         ),
         CORS_ORIGINS: pick('CORS_ORIGINS', publicSiteUrl),
         AI_SETTINGS_ENCRYPTION_KEY: pick('AI_SETTINGS_ENCRYPTION_KEY'),
+        // Только если заданы: пустое значение затёрло бы уже настроенное на сервере
+        ...optional('TELEGRAM_PROXY_URL', 'TELEGRAM_POLLING', 'AI_PROXY_URL', 'MAX_POLLING'),
       },
       max_memory_restart: '1G',
       error_file: '/var/log/yugaktsent-lg/api-error.log',
