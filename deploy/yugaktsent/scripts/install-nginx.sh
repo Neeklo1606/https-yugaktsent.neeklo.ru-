@@ -54,6 +54,18 @@ EOF
     --email "$CERTBOT_EMAIL" --agree-tos --non-interactive
 fi
 
+# Живой конфиг правили на сервере руками (301 со старых адресов и Tilda, HostCare). Молча не перезаписываем:
+# приоритет у сервера. Заменить шаблоном осознанно — NGINX_OVERWRITE=1 (копия прежнего останется в /root).
+if [ -f "$SITE_CONF" ] && grep -q 'proxy_pass' "$SITE_CONF"; then
+  if [ "${NGINX_OVERWRITE:-0}" != "1" ]; then
+    echo "nginx: $SITE_CONF уже есть — оставляю как есть (NGINX_OVERWRITE=1, чтобы заменить шаблоном)"
+    ln -sf "$SITE_CONF" "$SITE_LINK"
+    nginx -t && systemctl reload nginx
+    exit 0
+  fi
+  cp "$SITE_CONF" "/root/nginx-${SITE_DOMAIN}.conf.bak-$(date +%Y%m%d-%H%M%S)"
+fi
+
 sed "s/__DOMAIN__/${SITE_DOMAIN}/g" "$SRC/site.conf.template" > "$SITE_CONF"
 for d in ${REDIRECT_DOMAINS:-}; do
   [ "$d" = "$SITE_DOMAIN" ] && continue

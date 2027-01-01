@@ -7,6 +7,7 @@ import {
 import { MediaService } from '../media/media.service';
 import { AiSettingsService } from './ai-settings.service';
 import { buildNewsCoverImagePrompt } from './news-image-prompt';
+import { makeAiFetch } from '../requests/telegram-proxy';
 
 type OpenAiImageResponse = {
   data?: Array<{ url?: string; revised_prompt?: string }>;
@@ -36,7 +37,7 @@ export class AiImageService {
 
     let imageUrl: string | undefined;
     try {
-      const res = await fetch('https://api.openai.com/v1/images/generations', {
+      const res = await makeAiFetch()('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,

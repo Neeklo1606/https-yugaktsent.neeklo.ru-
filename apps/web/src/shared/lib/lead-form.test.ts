@@ -14,6 +14,9 @@ describe('lead-form', () => {
 
   it('проверка полей', () => {
     expect(validateLeadFields('Иван', '+7 (900) 123-45-67')).toEqual({});
+    expect(validateLeadFields('Иван', '+7 (999) 999-99-99').phone).toMatch(/не существует/);
+    expect(validateLeadFields('Иван', '+7 (123) 456-78-90').phone).toMatch(/не существует/);
+    expect(validateLeadFields('Иван', '+7 (918) 111-11-11')).toEqual({});
     const e = validateLeadFields('  ', '+7 (900) 12');
     expect(e.name).toBeTruthy();
     expect(e.phone).toBeTruthy();

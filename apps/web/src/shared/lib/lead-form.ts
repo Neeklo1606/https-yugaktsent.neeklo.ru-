@@ -36,11 +36,20 @@ export type LeadFieldErrors = { name?: string; phone?: string };
 
 export const LEAD_NAME_ERROR = 'Укажите имя';
 export const LEAD_PHONE_ERROR = 'Введите номер полностью: 10 цифр после +7';
+export const LEAD_PHONE_FAKE_ERROR = 'Проверьте номер — такого не существует';
+
+/** Копия isImpossibleRuPhone из API (dto/create-request.dto.ts) — менять вместе */
+function isImpossibleRuPhone(national: string): boolean {
+  if (!/^[3489]/.test(national)) return true;
+  return [...new Set(national)].some((d) => national.split(d).length - 1 >= 9);
+}
 
 /** Ошибки по полям; пустой объект — можно отправлять */
 export function validateLeadFields(name: string, phone: string): LeadFieldErrors {
   const errors: LeadFieldErrors = {};
   if (!name.trim()) errors.name = LEAD_NAME_ERROR;
-  if (normalizePhoneForApi(phone).replace(/\D/g, '').length < 11) errors.phone = LEAD_PHONE_ERROR;
+  const digits = normalizePhoneForApi(phone).replace(/\D/g, '');
+  if (digits.length < 11) errors.phone = LEAD_PHONE_ERROR;
+  else if (isImpossibleRuPhone(digits.slice(1, 11))) errors.phone = LEAD_PHONE_FAKE_ERROR;
   return errors;
 }

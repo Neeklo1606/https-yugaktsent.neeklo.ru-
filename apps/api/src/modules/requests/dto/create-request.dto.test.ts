@@ -29,6 +29,14 @@ describe('CreateRequestDto (публичная форма заявки)', () => 
     expect(errors({ ...ok, phone: '+7 900 12' })).toContain('phone');
     expect(errors({ ...ok, phone: '<script>' })).toContain('phone');
   });
+  it('несуществующие номера не проходят, настоящие и «красивые» — проходят', () => {
+    for (const phone of ['+7 000 000-00-00', '+7 111 222-33-44', '+7 999 999-99-99', '89000000000']) {
+      expect(errors({ ...ok, phone }), phone).toContain('phone');
+    }
+    for (const phone of ['+7 918 111-11-11', '8 800 234-57-15', '+7 (86133) 5-12-34', '+7 495 123-45-67']) {
+      expect(errors({ ...ok, phone }), phone).toEqual([]);
+    }
+  });
   it('ограничивает длину полей', () => {
     expect(errors({ ...ok, name: 'a'.repeat(101) })).toContain('name');
     expect(errors({ ...ok, comment: 'x'.repeat(4001) })).toContain('comment');

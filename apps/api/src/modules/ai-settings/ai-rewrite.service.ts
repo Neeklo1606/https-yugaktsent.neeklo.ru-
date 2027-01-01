@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { callAiEngine, type AiEngine, type AiFetch, type AiRuntimeConfig } from './ai-engines';
+import { makeAiFetch } from '../requests/telegram-proxy';
 
 export type { AiEngine, AiRuntimeConfig } from './ai-engines';
 
@@ -18,7 +19,7 @@ export type RewriteResult = {
 export class AiRewriteService {
   private readonly log = new Logger(AiRewriteService.name);
   /** Подменяется в тестах. */
-  fetchImpl: AiFetch = (url, init) => fetch(url, init);
+  fetchImpl: AiFetch = makeAiFetch();
 
   async testProvider(config: AiRuntimeConfig) {
     const started = Date.now();

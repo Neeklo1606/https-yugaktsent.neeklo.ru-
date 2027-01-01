@@ -50,6 +50,10 @@ cd /var/www/yugaktsent-lg && git pull --ff-only origin main && bash deploy/yugak
 
 `deploy-full.sh` сам выставляет флаги прод-сборки (`VITE_IMAGE_PROXY=1`, `VITE_IMAGE_PROXY_LOCAL=1`, `VITE_ADMIN_DEMO_EDITING=1`, бренд, регион) и ставит nginx из шаблона под домен из `PUBLIC_SITE_URL`.
 
+## Перед выкладкой: сверить .env сервера
+
+`deploy-full.sh` берёт домен из `.env` проекта. Если он расходится с тем, что стоит у служб, выкладка останавливается в самом начале (осознанная смена — `ALLOW_DOMAIN_CHANGE=1`). Переменные, дописанные прямо в `/etc/yugaktsent/*.env`, сохраняются, но их место — в `.env`. Готовый конфиг nginx не перезаписывается (`NGINX_OVERWRITE=1`, чтобы заменить шаблоном).
+
 ## Смена домена
 
-Поменять домен в `.env` (`PUBLIC_SITE_URL`, `CORS_ORIGINS`), выпустить сертификат (`install-nginx.sh` сделает это сам при `CERTBOT_EMAIL`), запустить `deploy-full.sh`. Домен в `index.html`, `robots.txt`, `sitemap.xml` переписывается в сборке автоматически.
+Поменять домен в `.env` (`PUBLIC_SITE_URL`, `CORS_ORIGINS`), выпустить сертификат (`install-nginx.sh` сделает это сам при `CERTBOT_EMAIL`), запустить `ALLOW_DOMAIN_CHANGE=1 NGINX_OVERWRITE=1 bash deploy/yugaktsent/deploy-full.sh`. Домен в `index.html`, `robots.txt`, `sitemap.xml` переписывается в сборке автоматически.
